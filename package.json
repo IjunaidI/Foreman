@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@nimbalyst/extension-sdk": "file:../nimbalyst/packages/extension-sdk",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
@@ -20,5 +21,9 @@
     "react-dom": "^19.2.7",
     "typescript": "^5.5.0",
     "vitest": "4.1.8"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/zilla-slab": "^5.3.0"
   }
 }

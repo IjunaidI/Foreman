@@ -2,7 +2,7 @@
 
 **Updated:** 2026-08-29
 **Branch:** `feat/foreman-shell-and-brand`
-**Phase:** Plan 1 of 5 — shell and brand layer
+**Phase:** Plan 1 complete — next is Plan 2, memory and typed handoffs
 
 ## Where the project stands
 
@@ -10,13 +10,15 @@ Architecture is settled and audited. Foreman is a private Nimbalyst extension,
 not a fork. The decision rests on a real audit of nimbalyst/nimbalyst @ v0.33.1,
 recorded as amendments A1–A9 in `docs/spec/foreman-rev2.md`.
 
-Nothing is built yet. Plan 1 is written and execution is starting.
+Plan 1 is done. Foreman loads as a real extension in Nimbalyst, owns its content
+area, and reads as its own product. Next is Plan 2: the memory MCP backend module
+and typed handoff artifacts, which the pipeline depends on.
 
 ## Plans
 
 | # | Plan | State |
 |---|---|---|
-| 1 | Shell and brand layer | in progress |
+| 1 | Shell and brand layer | **complete** |
 | 2 | Memory and typed handoffs | not started |
 | 3 | The three roles (BA / Engineer / QA) | not started |
 | 4 | Gates and stage advancement | not started |
@@ -26,12 +28,25 @@ Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
 
 ## Plan 1 tasks
 
-- [ ] **Task 1** — Repo scaffold and a loading extension
-- [ ] **Task 2** — The Foreman theme
-- [ ] **Task 3** — The board domain model
-- [ ] **Task 4** — The board shell: columns and gate thresholds
-- [ ] **Task 5** — The job ticket and the gate stamp
-- [ ] **Task 6** — Identity polish: fonts, persistence, masthead
+- [x] **Task 1** — Repo scaffold and a loading extension *(code done; in-app verification pending)*
+- [x] **Task 2** — The Foreman theme *(5 tests green; in-app verification pending)*
+- [x] **Task 3** — The board domain model *(14 tests green)*
+- [x] **Task 4** — The board shell: columns and gate thresholds *(5 tests green)*
+- [x] **Task 5** — The job ticket and the gate stamp *(8 tests green)*
+- [x] **Task 6** — Identity polish: fonts, persistence, masthead *(4 tests green)*
+
+**Plan 1 complete. 36 tests passing, typecheck clean, verified in the running app.**
+
+### Verified live in Nimbalyst
+
+- Extension builds and `Foreman` appears in the navigation gutter.
+- `aiSupported: false` holds — the panel takes the full content area with no chat sidebar intruding.
+- Foreman Day appears in the theme picker and recolors the whole app (`--nim-bg` = `#F2EDE3`, `--nim-primary` = `#3B3A8F`).
+- Board renders five columns with both gate channels between them, carrying truthful blocked-counts.
+- Zilla Slab and IBM Plex Mono both render from the bundled faces.
+- Gate stamps (PASS / CONCERNS / NOT VERIFIED) read as the signature element.
+- Every ticket is keyboard reachable with a 2px focus ring; exhausted retries flag red.
+- At a 900px viewport the board scrolls inside itself (1284 > 852) and the document does not overflow.
 
 ## Decisions locked
 
@@ -43,15 +58,25 @@ Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
 
 ## Known constraints
 
-- **Node ≥24 required for Nimbalyst** (`nvm use 24`). v24.9.0 is installed. Foreman's own tests run on v22.
+- **Node 24 required throughout** (`nvm use 24`). npm 10.9.3 on Node 22 fails Foreman's install with an arborist crash (`Cannot read properties of null (reading 'edgesOut')`); npm 11.6.0 on Node 24.9.0 works. Use Node 24 for everything, not just Nimbalyst.
 - **The panel never owns host chrome** — title bar, gutter, project rail, window frame stay Nimbalyst's. Foreman states its own name via an in-canvas masthead instead.
 - **Serif cannot reach the host chrome.** The theme system carries colors only; typography is panel-scoped. Accepted as a deliberate chrome-vs-canvas split.
 
 ## Open questions
 
-- Whether the extension links cleanly as an npm workspace symlink, or needs an rsync sync loop instead. Task 1 Step 8 decides it; record the answer here.
+- ~~Symlink vs rsync~~ **Answered: the symlink works.** npm workspaces picks it up as `node_modules/@foreman/extension -> packages/extensions/foreman`. No sync loop needed.
 - Whether escalation to a standalone app on the vendored runtime is ever needed. Deferred until the chrome ceiling actually binds.
+
+## Environment gotchas found the hard way
+
+- **`ELECTRON_RUN_AS_NODE=1`** is set in VS Code integrated terminals. It makes the Electron binary run as plain Node, so the app crashes at startup with `Cannot read properties of undefined (reading 'on')` on `electron.app`. Launch with `env -u ELECTRON_RUN_AS_NODE npx electron-vite dev`.
+- **`@nimbalyst/extension-sdk` must be linked into this repo**, not just present in the Nimbalyst workspace. The build runs from Foreman's real path, so Node resolves up Foreman's tree and never reaches Nimbalyst's `node_modules`. Fixed with `npm i -D file:../nimbalyst/packages/extension-sdk`.
+- **The SDK needs building before first use**: `npm run build --workspace=@nimbalyst/extension-sdk`.
+- **Use fontsource `latin-*` entrypoints.** The unscoped ones inline every subset as base64 and push the built CSS from 275kB to 581kB.
 
 ## Notes
 
-- `README.md` carries an uncommitted edit that predates this work ("A new beginning" vs HEAD's "A one-stop solution for all problems"). Left alone deliberately.
+- `README.md` carried an uncommitted edit predating this work ("A new beginning" vs the original "A one-stop solution for all problems"). It was swept into commit `ca67ac0` by a `git add -A`; revert it out if it should stand alone.
+- Two conveniences were folded forward from later plan steps into the initial scaffold: `resolveJsonModule` in `tsconfig.json` (plan had it conditional in Task 2) and `@testing-library/user-event` in devDependencies (plan installed it in Task 5).
+- The app's theme was switched to Foreman Day during verification. Change it back in the theme picker if you want monokai.
+- `host.d.ts` is a hand-written mirror of the host contract. It was wrong once already (`storage.get` is synchronous, not a promise) and the mistake reached the running app because the tests mocked the same wrong shape. **When adding a member, copy the real signature from `packages/extension-sdk/src/types/panel.ts` rather than inferring it.**

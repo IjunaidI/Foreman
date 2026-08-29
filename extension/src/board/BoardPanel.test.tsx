@@ -9,7 +9,7 @@ const host = {
   extensionId: 'com.foreman',
   theme: 'foreman-day',
   workspacePath: '/tmp/project',
-  storage: { get: async () => undefined, set: async () => {} },
+  storage: { get: () => undefined, set: async () => {} },
   onThemeChanged: () => () => {},
   openFile: () => {},
   close: () => {},

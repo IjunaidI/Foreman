@@ -5,7 +5,8 @@
  * dependency is an interface Foreman owns rather than a package it imports.
  */
 export interface ForemanStorage {
-  get<T>(key: string): Promise<T | undefined>;
+  /** Synchronous by design in the host SDK — only writes are async. */
+  get<T>(key: string): T | undefined;
   set<T>(key: string, value: T): Promise<void>;
 }
 
