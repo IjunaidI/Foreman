@@ -1,0 +1,24 @@
+.foreman-root {
+  /* Type. Fallbacks carry the board until the bundled faces load. */
+  --fm-font-display: 'Zilla Slab', Rockwell, 'Roboto Slab', Georgia, serif;
+  --fm-font-body: 'Zilla Slab', Georgia, 'Times New Roman', serif;
+  --fm-font-data: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --fm-size-stage: 0.6875rem;
+  --fm-size-chip: 0.6875rem;
+  --fm-size-title: 0.9375rem;
+  --fm-size-id: 0.6875rem;
+
+  --fm-track-wide: 0.14em;
+
+  /* Space. A 4px base, named by use rather than by number. */
+  --fm-gap-hair: 2px;
+  --fm-gap-tight: 6px;
+  --fm-gap-card: 12px;
+  --fm-gap-column: 16px;
+
+  /* Form. Flat and ruled — no shadows, no gradients, minimal radius. */
+  --fm-radius: 2px;
+  --fm-rule: 1px solid var(--nim-border);
+  --fm-rule-heavy: 2px solid var(--nim-text);
+}
