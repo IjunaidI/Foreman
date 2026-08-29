@@ -2,7 +2,7 @@
 
 **Updated:** 2026-08-29
 **Branch:** `feat/foreman-shell-and-brand`
-**Phase:** Plan 1 complete — next is Plan 2, memory and typed handoffs
+**Phase:** Plan 1 complete; design approved for plans 2 and 3, spec awaiting review
 
 ## Where the project stands
 
@@ -19,10 +19,13 @@ and typed handoff artifacts, which the pipeline depends on.
 | # | Plan | State |
 |---|---|---|
 | 1 | Shell and brand layer | **complete** |
-| 2 | Memory and typed handoffs | not started |
-| 3 | The three roles (BA / Engineer / QA) | not started |
-| 4 | Gates and stage advancement | not started |
-| 5 | The QA loop | not started |
+| 2 | The store: backend module, `.foreman/`, tool contract, gate decision | designed, not started |
+| 3 | The gate: ticket modal, answers, recall, intake | designed, not started |
+| 4 | The three roles (BA / Engineer / QA) as native subagents | not started |
+| 5 | Session spawning, worktree per ticket | not started |
+| 6 | The QA loop | not started |
+
+Design for plans 2 and 3: `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`
 
 Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
 
@@ -47,6 +50,13 @@ Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
 - Gate stamps (PASS / CONCERNS / NOT VERIFIED) read as the signature element.
 - Every ticket is keyboard reachable with a 2px focus ring; exhausted retries flag red.
 - At a 900px viewport the board scrolls inside itself (1284 > 852) and the document does not overflow.
+
+## Recent decisions
+
+- **The design gate is by exception, not unconditional** (amends spec §4 step 3). BA runs on submit and auto-advances when it asserts completeness with no unanswered questions. Silence never advances a ticket — `completeness: complete` must be present.
+- **Tickets are files on disk.** `.foreman/<id>/` holds one markdown file per role. Git history is the audit trail. This replaces the `board.v1` storage built in Plan 1.
+- **The backend module is the only writer.** Panel and agents both go through its tools; the tier a method sits in (registered as MCP vs host-only) is the security model, enforced by the platform.
+- **The host gets one patched line** so Nimbalyst launches into Foreman, recorded in `host-patches/` with a changelog for reapplication.
 
 ## Decisions locked
 

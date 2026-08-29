@@ -220,3 +220,26 @@ linked in.
   from `@nimbalyst/extension-sdk/vite`.
 - Unit tests run under the repo-root vitest, which aliases `@nimbalyst/runtime`
   and the SDK to their `src`.
+
+## A10. The design gate is by exception, not unconditional
+
+**Supersedes §4 step 3.** Rev 2 has the human review requirements, answer open
+questions, and approve every ticket before Dev. That is replaced.
+
+You submit a task with details; BA runs; if BA asserts the requirements are
+complete and no question is unanswered, the ticket advances to Dev on its own,
+recorded as `by: auto`. It stops for you only on complication.
+
+Rationale: a gate cleared on every ticket becomes a rubber stamp, and a rubber
+stamp is indistinguishable from no gate. A gate that fires rarely is one that
+actually gets read.
+
+The risk this introduces is the inverse of the old one. Previously the danger
+was approving without reading; now it is **BA failing to ask**, letting an
+under-specified ticket reach Dev with no human in the loop and nothing
+surfacing it. Therefore silence never means consent: advancing requires an
+explicit `completeness: complete` assertion from BA, and its absence holds the
+ticket. A human can override either way, and `recall_ticket` pulls back a
+ticket that already advanced.
+
+Full design: `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`
