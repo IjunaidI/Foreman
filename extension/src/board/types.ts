@@ -1,0 +1,23 @@
+export type StageId = 'intake' | 'ba' | 'dev' | 'qa' | 'review';
+
+export type GateId = 'design' | 'verdict';
+
+/** BMAD gate semantics. A criterion with no runnable assertion is NOT_VERIFIED. */
+export type GateVerdict = 'PASS' | 'CONCERNS' | 'FAIL' | 'WAIVED' | 'NOT_VERIFIED';
+
+export type Chip =
+  | { kind: 'requirements'; path: string }
+  | { kind: 'impl-notes'; path: string }
+  | { kind: 'test-report'; path: string; verdict: GateVerdict }
+  | { kind: 'gate'; gate: GateId; verdict: GateVerdict | 'AWAITING' }
+  | { kind: 'retry'; attempt: number; limit: number };
+
+export interface Ticket {
+  id: string;
+  title: string;
+  stage: StageId;
+  chips: Chip[];
+  updatedAt: string;
+}
+
+export const DEFAULT_RETRY_LIMIT = 3;
