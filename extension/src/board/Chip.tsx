@@ -1,0 +1,21 @@
+import type { Chip } from './types';
+
+/** Short, typed labels. A chip labels; it does not also explain. */
+function labelFor(chip: Chip): string {
+  switch (chip.kind) {
+    case 'requirements':
+      return 'REQ';
+    case 'impl-notes':
+      return 'NOTES';
+    case 'test-report':
+      return 'TESTS';
+    case 'gate':
+      return chip.gate === 'design' ? 'GATE 1' : 'GATE 2';
+    case 'retry':
+      return `RETRY ${chip.attempt}/${chip.limit}`;
+  }
+}
+
+export function ChipTag({ chip }: { chip: Chip }) {
+  return <span className="foreman-chip" data-kind={chip.kind}>{labelFor(chip)}</span>;
+}
