@@ -1,2 +1,2 @@
 # Foreman
-A one-stop solution for all problems
+A new beginning
