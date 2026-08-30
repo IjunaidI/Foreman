@@ -1,7 +1,7 @@
 # Foreman — Status
 
 **Updated:** 2026-08-31
-**Branch:** `plan-3-ticket-modal`, working tree clean — **unpushed commits on both this branch and `main`** (`git log --oneline origin/main..HEAD`, then push)
+**Branch:** `main`, working tree clean — **unpushed commits pending** (`git log --oneline origin/main..HEAD`, then push)
 **Phase:** Plans 1, 2 and 3 complete. Next is Plan 4, the three roles — which is also where gate enforcement finally lands.
 **State:** 140 tests passing, both typechecks clean, all four graphify graphs built.
 
@@ -15,10 +15,11 @@ record for the current work is
 
 **First two minutes:**
 
-1. **Push, and decide about the branch.** Plan 3 sits on `plan-3-ticket-modal`,
-   unmerged; `main` also has unpushed commits. `git log --oneline origin/main..HEAD`.
-   A previous session's auto-mode classifier blocked `git push` outright — if that
-   recurs, push from a terminal rather than fighting it.
+1. **Push.** Plan 3 is merged into `main` and its branch deleted; the commits
+   have never left this machine. `git log --oneline origin/main..HEAD`, then
+   `git push origin main`. A previous session's auto-mode classifier blocked
+   `git push` outright — if that recurs, push from a terminal rather than
+   fighting it.
 2. Verify the hooks actually loaded (see "Hook loading" below). Try a `Write` to
    `.foreman/x.md`; it should be denied. **Confirmed working 2026-08-31.**
 3. Skim "Next: Plan 4" — nothing enforces the gate until it ships.
@@ -241,7 +242,7 @@ Until then any session could approve its own gate or edit `ticket.md` directly.
 
 - **The host patch for launching into Foreman is NOT done.** Design is settled and the change is one line — the predicate at `App.tsx:921` currently reads `getPanelById(panelId)?.placement === 'sidebar'`; allowing `'fullscreen'` is the whole edit. It needs a `host-patches/` directory with the diff and a `CHANGELOG.md` for reapplication after upstream updates. Independent of every plan; can land any time.
 - **Three agent-facing tools are declared in the design but not built**: `ask_question`, `write_impl_notes`, `write_test_report`. Nothing calls them until agents exist, so they land with Plan 4.
-- **Plan 3 is unmerged** on `plan-3-ticket-modal`. Nine commits: the plan doc, seven task commits, and this status update.
+- **Nothing is pushed.** Plans 1-3 are all merged into local `main` and have never reached the remote.
 
 ## Environment gotchas found the hard way
 
