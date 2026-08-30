@@ -1,7 +1,7 @@
 # Foreman — Status
 
 **Updated:** 2026-08-31
-**Branch:** `main`, working tree clean — **4 commits unpushed** (`git push origin main`)
+**Branch:** `main`, working tree clean — **unpushed commits pending** (`git log --oneline origin/main..HEAD`, then `git push origin main`)
 **Phase:** Plans 1 and 2 complete and merged. Next is Plan 3, the ticket modal.
 **State:** 91 tests passing, both typechecks clean, all four graphify graphs built.
 
@@ -15,7 +15,7 @@ record for the current work is
 
 **First two minutes:**
 
-1. `git push origin main` — 4 commits are waiting.
+1. `git push origin main` — commits are waiting (count them with `git log --oneline origin/main..HEAD`).
 2. Verify the hooks actually loaded (see "Hook loading" below). Try a `Write` to
    `.foreman/x.md`; it should be denied.
 3. Skim "Next: Plan 3" — that plan has not been written yet, only designed.
