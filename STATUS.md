@@ -184,6 +184,34 @@ Until then any session could approve its own gate or edit `ticket.md` directly.
 - **Foreman is probably NOT in the built-in trust domain.** Earlier notes (and spec A8) said the symlink into `packages/extensions/` gets built-in trust with auto-granted backend modules. `isBuiltinExtensionPath` compares against the resolved real path, which for our symlink is `~/Documents/GitHub/Foreman/extension` — outside the builtin dir. The module started anyway once `enablement.default` was valid, so this was never actually resolved. **Treat A8's auto-grant claim as unverified.**
 - **`host.d.ts` was wrong once already.** `storage.get` is synchronous, not a promise, and the tests mocked the same wrong shape so they passed while the panel crashed. **When adding a member, copy the real signature from `packages/extension-sdk/src/types/panel.ts` rather than inferring it.**
 
+## Project skills and hooks (`.claude/`)
+
+Two skills, encoding the two things that were most repetitive and most
+error-prone:
+
+- **`verifying-host-contracts`** — read the real signature from
+  `packages/extension-sdk/src/types/` before calling, mocking, or typing any
+  host API. Carries a table of the four contract mistakes already made and what
+  each one cost.
+- **`running-foreman`** — the build → launch → verify loop, the four traps
+  (`ELECTRON_RUN_AS_NODE`, the single-instance lock, manifest-vs-panel changes,
+  slow hydrate), and a table mapping what you see on the board to where the
+  failure is. Ships `cdp.mjs`, a tested CDP driver:
+  `node .claude/skills/running-foreman/cdp.mjs open-board out.png`.
+
+Three hooks, all pipe-tested against real stdin payloads:
+
+| Hook | Event | Behaviour |
+|---|---|---|
+| `verify.sh` | Stop | If anything under `extension/` changed, run tests and typecheck; block with the failing output if either fails. Silent no-op (~0.5s) otherwise. |
+| `guard-foreman-store.sh` | PreToolUse `Write\|Edit` | Deny direct edits to `.foreman/**`, pointing at the store tools instead. |
+| `check-env.sh` | SessionStart | Warn loudly if `ANTHROPIC_API_KEY` is set. |
+
+**`guard-foreman-store.sh` matches Edit and Write only.** A Bash heredoc into
+`.foreman/` still gets through. It is half the enforcement; the other half is the
+subagent tool allowlists in the roles plan. Do not mistake it for a complete
+boundary.
+
 ## Housekeeping
 
 - `README.md` carried an uncommitted edit predating this work ("A new beginning" vs the original "A one-stop solution for all problems"), swept into commit `ca67ac0` by a `git add -A`. Revert it out if it should stand alone.
