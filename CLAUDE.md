@@ -118,14 +118,44 @@ Rules:
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 
-### Scope: the graph covers Foreman only
+### Four graphs: pass --graph for anything outside Foreman
 
-Nimbalyst is **not** indexed. A query about `PanelHost`, `ExtensionStorage`,
-`callBackendTool`, or any host API returns `extension/src/host.d.ts` — our
-hand-written mirror, which has been wrong twice. For host contracts, read
-`~/Documents/GitHub/nimbalyst/packages/extension-sdk/src/types/` directly. See
-the `verifying-host-contracts` skill; it overrides the graphify hook for this
-case.
+The default `graphify-out/graph.json` covers **Foreman only**. Nimbalyst is
+indexed as three separate graphs under `~/.graphify/`, deliberately split
+because one 35k-node monorepo graph would truncate every query:
+
+| Graph | Covers | Size |
+|---|---|---|
+| *(default)* | Foreman | 420 nodes |
+| `~/.graphify/nimbalyst-extension-sdk/graphify-out/graph.json` | host contracts | 606 nodes |
+| `~/.graphify/nimbalyst-electron/graphify-out/graph.json` | panels, hooks, backend routing | 18,473 nodes |
+| `~/.graphify/nimbalyst-runtime/graphify-out/graph.json` | providers, sessions, storage | 9,599 nodes |
+
+```bash
+SDK=~/.graphify/nimbalyst-extension-sdk/graphify-out/graph.json
+graphify explain "PanelHost" --graph "$SDK"        # 9 methods; callBackendTool is NOT one
+graphify god-nodes --top 8 --graph "$RT"           # architectural hubs
+```
+
+All three are AST-only (`--code-only`), so rebuilding is free and takes seconds:
+
+```bash
+graphify extract ~/Documents/GitHub/nimbalyst/packages/extension-sdk \
+  --code-only --out ~/.graphify/nimbalyst-extension-sdk
+```
+
+They live under `~/.graphify/` rather than inside the Nimbalyst checkout, so
+that clone stays clean for upstream merges.
+
+**The graph locates declarations; it does not give signatures.** It will tell you
+`ExtensionStorage.get()` is at `panel.ts:L631` but not that `get` is synchronous
+— which is the bug that shipped. Use it to find the line, then read it. See the
+`verifying-host-contracts` skill.
+
+**Community names are unlabeled on the Nimbalyst graphs** (they show as
+"Community 94"). Labeling needs LLM calls and `explain`/`path` do not use names,
+so it was skipped. Run `graphify label <dir> --backend=claude-cli
+--max-concurrency=1` if you ever want readable reports.
 
 ### Operational gotchas (learned by testing, 2026-08-31)
 

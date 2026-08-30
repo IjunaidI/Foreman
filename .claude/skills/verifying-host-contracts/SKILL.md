@@ -22,17 +22,34 @@ is always `~/Documents/GitHub/nimbalyst/packages/extension-sdk/src/types/`.
 Not the docs. Not a similar extension's usage. Not what the name implies. The
 type declaration.
 
-### This overrides the graphify hook
+### Use the SDK graph to find it fast, then read the source
 
-A `PreToolUse` hook injects "MANDATORY: run `graphify query` before reading
-source files." **That does not apply to host contracts.** The graph indexes
-Foreman only — Nimbalyst is not in it. Asking it about `PanelHost` or
-`ExtensionStorage` returns `extension/src/host.d.ts`, which is the hand-written
-mirror that has already been wrong twice. Trusting it is the exact failure this
-skill exists to prevent.
+Nimbalyst is indexed as three separate graphs, AST-only and free to rebuild:
 
-For host APIs, go straight to the SDK source. Use graphify for questions about
-Foreman's own code, where it is genuinely good.
+```bash
+SDK=~/.graphify/nimbalyst-extension-sdk/graphify-out/graph.json   # host contracts
+EL=~/.graphify/nimbalyst-electron/graphify-out/graph.json         # how the host wires panels/hooks/backends
+RT=~/.graphify/nimbalyst-runtime/graphify-out/graph.json          # providers, sessions, storage
+
+graphify explain "PanelHost" --graph "$SDK"
+graphify explain "ExtensionStorage" --graph "$SDK"
+```
+
+`explain` returns the member list with exact `file:line` for each — it answers
+"is this method on this interface?" in one command. Asking it about `PanelHost`
+lists nine methods and **`callBackendTool` is not among them**, which is the
+whole detour that cost an afternoon.
+
+**But the graph gives you members and line numbers, not signatures.** It tells
+you `.get()` is at `panel.ts:L631`; it does not tell you `get` is synchronous.
+That is the bug that shipped. So the rule is unchanged:
+
+**Use the graph to locate the declaration, then open the file and read it.**
+
+The default project graph (`graphify-out/graph.json`, no `--graph` flag) covers
+Foreman only. Querying *that* one about a host API returns
+`extension/src/host.d.ts` — the hand-written mirror that has been wrong twice.
+Always pass `--graph "$SDK"` for host contracts.
 
 ```bash
 NB=~/Documents/GitHub/nimbalyst

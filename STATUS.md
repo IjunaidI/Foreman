@@ -36,8 +36,15 @@ graphify explain "<full-node-id>"        # most useful for code; ids come from a
 graphify path "A" "B" --undirected       # directed by default, often finds nothing without this
 ```
 
-For **Nimbalyst** host APIs, ignore that and read the SDK types directly — the
-graph does not cover Nimbalyst.
+For **Nimbalyst**, pass the right graph — the default one covers Foreman only:
+
+```bash
+SDK=~/.graphify/nimbalyst-extension-sdk/graphify-out/graph.json
+graphify explain "PanelHost" --graph "$SDK"
+```
+
+Then open the file it points at. The graph gives members and line numbers, never
+signatures.
 
 **To see tickets**, create `.foreman/FM-001/ticket.md` in whatever project
 Nimbalyst has open. Minimal valid ticket:
@@ -220,21 +227,37 @@ Verified working 2026-08-31: `query`, `explain`, and `path` all return correct
 scoped results against known ground truth. Operational gotchas and the semantic
 pass command are recorded in `CLAUDE.md` under "graphify".
 
-**The graph covers Foreman only — Nimbalyst is NOT indexed.** This matters more
-than it sounds: graphify's hook injects "MANDATORY: run `graphify query` before
-reading source files", and a query about `PanelHost` or `ExtensionStorage`
-returns `extension/src/host.d.ts` — our hand-written mirror, which has been wrong
-twice. Following the hook there reproduces the exact bug class
-`verifying-host-contracts` exists to prevent. That skill now explicitly overrides
-the hook for host-API questions.
+**Nimbalyst is now indexed too — as three separate graphs, not one.** A single
+monorepo graph would have been ~35k nodes across 4,826 files, and `query`
+truncates badly even at Foreman's 420. Splitting by package keeps each one
+useful:
 
-**Indexing Nimbalyst is the open opportunity.** It is where discovery actually
-hurts — 615k lines of `electron` plus 298k of `runtime`, and roughly forty
-exploratory greps in one session. AST-only costs nothing and needs no backend:
+| Graph | Covers | Nodes | Build time |
+|---|---|---|---|
+| `graphify-out/` *(default)* | Foreman | 419 | — |
+| `~/.graphify/nimbalyst-extension-sdk/` | host contracts | 606 | 1.4s |
+| `~/.graphify/nimbalyst-electron/` | panels, hooks, backend routing | 18,473 | 37s |
+| `~/.graphify/nimbalyst-runtime/` | providers, sessions, storage | 9,599 | 17s |
 
-```bash
-graphify ~/Documents/GitHub/nimbalyst --no-viz    # AST-only, no LLM, no API cost
-```
+All built with `--code-only` (local AST, no LLM, no API key) and `--out` so
+nothing lands inside the Nimbalyst checkout — that clone stays clean for upstream
+merges. Rebuilding any of them is free and takes seconds; the exact commands are
+in `CLAUDE.md`.
+
+Verified against the two questions that caused real bugs. `graphify explain
+"PanelHost" --graph "$SDK"` lists nine methods and **`callBackendTool` is not
+among them** — one command, versus the afternoon it actually cost. `explain
+"findOwnedBackendTool" --graph "$EL"` returns the `AIService.ts:L4296` →
+`findBackendTool()` chain that took several greps to trace.
+
+**The graph locates declarations; it does not give signatures.** It reports
+`ExtensionStorage.get()` at `panel.ts:L631` but not that `get` is synchronous —
+the bug that shipped. `verifying-host-contracts` now says: use the graph to find
+the line, then read the file. The rule did not change; the lookup got faster.
+
+Community names on the Nimbalyst graphs are unlabeled ("Community 94") because
+labeling costs LLM calls and `explain`/`path` do not use names. Foreman's labels
+were refreshed 2026-08-31 (26 communities).
 
 Five hooks total. Three are ours, pipe-tested against real stdin payloads:
 
