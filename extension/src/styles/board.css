@@ -1,6 +1,9 @@
 @import './tokens.css';
 
 .foreman-root {
+  /* The scrim is bounded by this element, so it must establish the containing
+     block. Without it the scrim would escape onto the host's chrome. */
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -280,4 +283,67 @@
 .foreman-chip[data-kind='unverified'] {
   color: var(--nim-error);
   border-color: var(--nim-error);
+}
+
+/* Absolute, never fixed: the host's gutter and title bar stay live behind it. */
+.foreman-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--fm-gap-column);
+  background: color-mix(in srgb, var(--nim-bg) 76%, transparent);
+}
+
+.foreman-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-tight);
+  width: min(560px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  padding: var(--fm-gap-column);
+  background: var(--nim-bg-secondary);
+  border: var(--fm-rule);
+  border-top: var(--fm-rule-heavy);
+  border-radius: var(--fm-radius);
+}
+
+.foreman-dialog:focus-visible {
+  outline: 2px solid var(--nim-border-focus);
+  outline-offset: 2px;
+}
+
+.foreman-button {
+  padding: 4px 12px;
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  letter-spacing: 0.04em;
+  color: var(--nim-text);
+  background: transparent;
+  border: var(--fm-rule);
+  border-radius: var(--fm-radius);
+  cursor: pointer;
+}
+
+.foreman-button:hover:not(:disabled) {
+  background: var(--nim-bg-hover);
+}
+
+.foreman-button:disabled {
+  color: var(--nim-text-disabled);
+  cursor: not-allowed;
+}
+
+.foreman-button[data-variant='primary'] {
+  color: var(--nim-primary);
+  border-color: var(--nim-primary);
+  font-weight: 600;
+}
+
+.foreman-button[data-variant='primary']:disabled {
+  color: var(--nim-text-disabled);
+  border-color: var(--nim-border);
 }
