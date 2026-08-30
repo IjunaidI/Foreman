@@ -22,6 +22,18 @@ is always `~/Documents/GitHub/nimbalyst/packages/extension-sdk/src/types/`.
 Not the docs. Not a similar extension's usage. Not what the name implies. The
 type declaration.
 
+### This overrides the graphify hook
+
+A `PreToolUse` hook injects "MANDATORY: run `graphify query` before reading
+source files." **That does not apply to host contracts.** The graph indexes
+Foreman only — Nimbalyst is not in it. Asking it about `PanelHost` or
+`ExtensionStorage` returns `extension/src/host.d.ts`, which is the hand-written
+mirror that has already been wrong twice. Trusting it is the exact failure this
+skill exists to prevent.
+
+For host APIs, go straight to the SDK source. Use graphify for questions about
+Foreman's own code, where it is genuinely good.
+
 ```bash
 NB=~/Documents/GitHub/nimbalyst
 sed -n "/^export interface PanelHost {/,/^}/p" "$NB/packages/extension-sdk/src/types/panel.ts"

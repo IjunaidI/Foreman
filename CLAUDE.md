@@ -107,3 +107,40 @@ Everything Foreman depends on is MIT. The AGPL report circulating publicly
 applies only to Nimbalyst's collaboration **sync server**, a separate project not
 in the repo. Closed-source Foreman is fine with the `NOTICE` preserved. Bundled
 fonts are OFL and recorded there too.
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+
+### Scope: the graph covers Foreman only
+
+Nimbalyst is **not** indexed. A query about `PanelHost`, `ExtensionStorage`,
+`callBackendTool`, or any host API returns `extension/src/host.d.ts` — our
+hand-written mirror, which has been wrong twice. For host contracts, read
+`~/Documents/GitHub/nimbalyst/packages/extension-sdk/src/types/` directly. See
+the `verifying-host-contracts` skill; it overrides the graphify hook for this
+case.
+
+### Operational gotchas (learned by testing, 2026-08-31)
+
+- **`query` truncates hard.** The default budget cut 43 of 68 nodes on a real
+  question and never reached the file that answered it. Raise `--budget`, or
+  narrow, or follow up with `explain`.
+- **`explain "<name>"` is often ambiguous** when a name appears in both code and
+  docs. It prints the candidate node ids — re-run with the full id, e.g.
+  `graphify explain "extension_src_store_gatedecision_gatedecision"`.
+- **`path` is directed by default** and frequently finds nothing. Add
+  `--undirected` before concluding two things are unrelated.
+- **`explain` is the most useful of the three** for code: it returns typed,
+  provenance-tagged edges with line numbers (`<-- reconcileGate() [calls]
+  [EXTRACTED] ticketStore.ts:L151`).
+- **Semantic passes must use `--backend claude-cli`** — the only backend that
+  reads no API key. Never a bare `graphify extract .`.
+- `.graphifyignore` excludes `.claude/skills/graphify/` so graphify's own ~11k
+  words of vendor docs stay out of the Foreman graph.

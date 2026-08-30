@@ -1,7 +1,7 @@
 # Foreman — Status
 
 **Updated:** 2026-08-31
-**Branch:** `feat/foreman-shell-and-brand` — 15 commits ahead of `main`, unmerged, working tree clean
+**Branch:** `main` — Plans 1 and 2 merged and pushed
 **Phase:** Plans 1 and 2 complete. Next is Plan 3, the ticket modal.
 
 ---
@@ -27,6 +27,17 @@ cd ~/Documents/GitHub/nimbalyst/packages/extensions/foreman && npm run build
 cd ~/Documents/GitHub/nimbalyst/packages/electron
 env -u ELECTRON_RUN_AS_NODE npx electron-vite dev
 ```
+
+**To orient in Foreman's own code**, query the graph before grepping:
+
+```bash
+graphify query "how does the board read tickets?" --budget 1500
+graphify explain "<full-node-id>"        # most useful for code; ids come from an ambiguous match
+graphify path "A" "B" --undirected       # directed by default, often finds nothing without this
+```
+
+For **Nimbalyst** host APIs, ignore that and read the SDK types directly — the
+graph does not cover Nimbalyst.
 
 **To see tickets**, create `.foreman/FM-001/ticket.md` in whatever project
 Nimbalyst has open. Minimal valid ticket:
@@ -199,7 +210,33 @@ error-prone:
   failure is. Ships `cdp.mjs`, a tested CDP driver:
   `node .claude/skills/running-foreman/cdp.mjs open-board out.png`.
 
-Three hooks, all pipe-tested against real stdin payloads:
+**`graphify`** — vendor skill (v0.9.53, `graphifyy` on PyPI, CLI at
+`~/.local/bin/graphify`). The Foreman knowledge graph is built and current:
+`graphify-out/graph.json`, 420 nodes / 679 edges / 56 files, covering all of
+Plan 1 and Plan 2. `graphify-out/` is gitignored; `.graphifyignore` keeps
+graphify's own vendor docs out of the graph.
+
+Verified working 2026-08-31: `query`, `explain`, and `path` all return correct
+scoped results against known ground truth. Operational gotchas and the semantic
+pass command are recorded in `CLAUDE.md` under "graphify".
+
+**The graph covers Foreman only — Nimbalyst is NOT indexed.** This matters more
+than it sounds: graphify's hook injects "MANDATORY: run `graphify query` before
+reading source files", and a query about `PanelHost` or `ExtensionStorage`
+returns `extension/src/host.d.ts` — our hand-written mirror, which has been wrong
+twice. Following the hook there reproduces the exact bug class
+`verifying-host-contracts` exists to prevent. That skill now explicitly overrides
+the hook for host-API questions.
+
+**Indexing Nimbalyst is the open opportunity.** It is where discovery actually
+hurts — 615k lines of `electron` plus 298k of `runtime`, and roughly forty
+exploratory greps in one session. AST-only costs nothing and needs no backend:
+
+```bash
+graphify ~/Documents/GitHub/nimbalyst --no-viz    # AST-only, no LLM, no API cost
+```
+
+Five hooks total. Three are ours, pipe-tested against real stdin payloads:
 
 | Hook | Event | Behaviour |
 |---|---|---|
@@ -207,10 +244,19 @@ Three hooks, all pipe-tested against real stdin payloads:
 | `guard-foreman-store.sh` | PreToolUse `Write\|Edit` | Deny direct edits to `.foreman/**`, pointing at the store tools instead. |
 | `check-env.sh` | SessionStart | Warn loudly if `ANTHROPIC_API_KEY` is set. |
 
+Two are graphify's, added by its installer and merged cleanly with ours:
+`graphify hook-guard search` on `Bash|Grep` and `graphify hook-guard read` on
+`Read|Glob`. Both inject guidance rather than blocking, and `graphify` resolves
+on PATH in a hook shell via `~/.zshrc:10`.
+
 **`guard-foreman-store.sh` matches Edit and Write only.** A Bash heredoc into
 `.foreman/` still gets through. It is half the enforcement; the other half is the
 subagent tool allowlists in the roles plan. Do not mistake it for a complete
 boundary.
+
+**Hooks need `/hooks` or a restart to load** if `.claude/` did not exist when the
+session began. Verified the hard way: a Write to `.foreman/` went through
+unblocked in the session that created them.
 
 ## Housekeeping
 

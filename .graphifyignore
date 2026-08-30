@@ -1,0 +1,6 @@
+# Graphify's own vendor documentation — indexing it would fill the Foreman
+# knowledge graph with ~11k words about graphify itself rather than about Foreman.
+.claude/skills/graphify/
+
+# Generated output (also gitignored, but keep it out of re-scans explicitly)
+graphify-out/
