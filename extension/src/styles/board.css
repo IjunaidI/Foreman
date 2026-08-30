@@ -433,3 +433,42 @@
   border-left: 3px solid var(--nim-warning);
   padding-left: var(--fm-gap-tight);
 }
+
+/* Actions write, so they sit at the bottom under a heavy rule — the same split
+   as a work order: the stamp reads at the top, the signature goes at the foot. */
+.foreman-gate-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-tight);
+  padding-top: var(--fm-gap-tight);
+  border-top: var(--fm-rule-heavy);
+}
+
+.foreman-gate-actions__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--fm-gap-tight);
+}
+
+.foreman-gate-actions__name {
+  font-family: var(--fm-font-display);
+  font-size: var(--fm-size-stage);
+  font-weight: 600;
+  letter-spacing: var(--fm-track-wide);
+  text-transform: uppercase;
+}
+
+.foreman-gate-actions__note,
+.foreman-gate-actions__label {
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-text-muted);
+}
+
+.foreman-gate-actions__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--fm-gap-tight);
+}
