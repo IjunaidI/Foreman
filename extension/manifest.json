@@ -52,6 +52,22 @@
           "info": "#46608A"
         }
       }
+    ],
+    "backendModules": [
+      {
+        "id": "foreman-store",
+        "entry": "dist/backend.js",
+        "runtime": "utility-process",
+        "permissions": [
+          "workspace-files",
+          "mcp-server-register"
+        ],
+        "enablement": {
+          "default": "enabled",
+          "promptOn": "firstUse",
+          "purpose": "Read and write Foreman tickets in this project's .foreman directory, and expose them to the BA, Engineer, and QA agents."
+        }
+      }
     ]
   }
 }

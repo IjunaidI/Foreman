@@ -1,0 +1,144 @@
+/**
+ * Foreman — backend module.
+ *
+ * Runs in an Electron utility process. It is the only writer of `.foreman/`,
+ * which lives in the user's repo (NOT `dataDir` — that is for machine-local
+ * rebuildable state and must never hold tickets).
+ *
+ * Every tool below is registered with the host. Registration is NOT a security
+ * boundary: `callBackendTool` can only reach registered tools, so the panel
+ * requires registration, and anything the panel can call an agent could call
+ * too. The tools in WITHHELD_FROM_AGENTS are withheld by the role subagents'
+ * tool allowlists and a PreToolUse hook, not by hiding them here.
+ */
+import {
+  listTickets, readTicket, createTicket, writeRequirements,
+  answerQuestion, setDesignGate, recallTicket,
+} from './store/ticketStore';
+import type { Criterion, Question } from './store/ticketSchema';
+import type { GateVerdict } from './board/types';
+
+type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+interface ActivateCtx {
+  services: {
+    workspacePath: string;
+    extensionPath: string;
+    dataDir: string;
+    log: (level: LogLevel, message: string, data?: unknown) => void;
+    registerMcpTools: (
+      tools: Array<{
+        name: string;
+        description?: string;
+        inputSchema?: unknown;
+        voiceAgent?: boolean;
+        scope?: 'global' | 'editor';
+      }>
+    ) => Promise<{ registered: string[] }>;
+  };
+}
+
+const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
+  type: 'object' as const, properties, required,
+});
+const str = (description: string) => ({ type: 'string', description });
+
+export const TOOL_DESCRIPTORS = [
+  { name: 'list_tickets', description: 'List every Foreman ticket with its gate state.', inputSchema: obj({}) },
+  { name: 'get_ticket', description: 'Read one ticket: summary, criteria, questions, gates.', inputSchema: obj({ id: str('Ticket id, e.g. FM-003') }, ['id']) },
+  { name: 'create_ticket', description: 'Create a ticket at Intake.', inputSchema: obj({ title: str('Short title'), summary: str('What is being asked for') }, ['title']) },
+  { name: 'write_requirements', description: 'Write acceptance criteria, open questions, and whether the requirements are complete.', inputSchema: obj({ id: str('Ticket id'), completeness: str('complete | needs_input'), criteria: { type: 'array', description: 'Acceptance criteria' }, questions: { type: 'array', description: 'Open questions' }, context: str('Background prose') }, ['id', 'completeness', 'criteria']) },
+  { name: 'answer_question', description: 'Answer one open question on a ticket.', inputSchema: obj({ id: str('Ticket id'), question_id: str('Question id, e.g. Q-1'), answer: str('The answer') }, ['id', 'question_id', 'answer']) },
+  { name: 'set_design_gate', description: 'Record a human decision on the design gate.', inputSchema: obj({ id: str('Ticket id'), verdict: str('PASS | CONCERNS | FAIL | WAIVED'), reason: str('Required for WAIVED') }, ['id', 'verdict']) },
+  { name: 'recall_ticket', description: 'Send a ticket back to BA with a reason.', inputSchema: obj({ id: str('Ticket id'), reason: str('Why it is coming back') }, ['id', 'reason']) },
+  { name: 'advance_stage', description: 'Recompute a ticket stage from its gate state.', inputSchema: obj({ id: str('Ticket id') }, ['id']) },
+] as const;
+
+/**
+ * Tools no agent may call. Enforced in the roles plan by omitting them from each
+ * subagent's `tools:` allowlist and denying them in a PreToolUse hook. Listed
+ * here so that enforcement has a single source of truth to assert against.
+ */
+export const WITHHELD_FROM_AGENTS = [
+  'answer_question',
+  'set_design_gate',
+  'recall_ticket',
+  'advance_stage',
+] as const;
+
+export async function activate(ctx: ActivateCtx) {
+  const { workspacePath, log, registerMcpTools } = ctx.services;
+
+  await registerMcpTools(
+    TOOL_DESCRIPTORS.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+      voiceAgent: false,
+      scope: 'global' as const,
+    }))
+  );
+  log('info', `[foreman] store ready at ${workspacePath}/.foreman`);
+
+  return {
+    methods: {
+      list_tickets: async () => ({ tickets: await listTickets(workspacePath) }),
+
+      get_ticket: async (p: { id?: string }) => {
+        if (!p?.id) throw new Error('id is required');
+        return await readTicket(workspacePath, p.id);
+      },
+
+      create_ticket: async (p: { title?: string; summary?: string }) => {
+        if (!p?.title) throw new Error('title is required');
+        return { id: await createTicket(workspacePath, { title: p.title, summary: p.summary ?? '' }) };
+      },
+
+      write_requirements: async (p: {
+        id?: string;
+        completeness?: string;
+        criteria?: Criterion[];
+        questions?: Question[];
+        context?: string;
+      }) => {
+        if (!p?.id) throw new Error('id is required');
+        if (p.completeness !== 'complete' && p.completeness !== 'needs_input') {
+          throw new Error("completeness must be 'complete' or 'needs_input'");
+        }
+        await writeRequirements(workspacePath, p.id, {
+          completeness: p.completeness,
+          criteria: p.criteria ?? [],
+          questions: p.questions,
+          context: p.context,
+        });
+        return { ok: true };
+      },
+
+      answer_question: async (p: { id?: string; question_id?: string; answer?: string }) => {
+        if (!p?.id || !p?.question_id) throw new Error('id and question_id are required');
+        if (!p.answer?.trim()) throw new Error('answer is required');
+        await answerQuestion(workspacePath, p.id, p.question_id, p.answer);
+        return { ok: true };
+      },
+
+      set_design_gate: async (p: { id?: string; verdict?: string; reason?: string }) => {
+        if (!p?.id) throw new Error('id is required');
+        await setDesignGate(workspacePath, p.id, p.verdict as GateVerdict, p.reason);
+        return { ok: true };
+      },
+
+      recall_ticket: async (p: { id?: string; reason?: string }) => {
+        if (!p?.id) throw new Error('id is required');
+        await recallTicket(workspacePath, p.id, p.reason ?? '');
+        return { ok: true };
+      },
+
+      advance_stage: async (p: { id?: string }) => {
+        if (!p?.id) throw new Error('id is required');
+        // Reconciliation happens on every requirements write; this re-runs it on demand.
+        const rec = await readTicket(workspacePath, p.id);
+        return { stage: rec.ticket.stage };
+      },
+    },
+  };
+}
