@@ -125,15 +125,48 @@ changed after verification has not been verified. This is the same class of bug
 
 ## The tool contract
 
-The backend module is the only process that touches `.foreman/`. It returns
-`methods: { ... }` — all callable by the panel via `callBackendTool` — and
-separately calls `registerMcpTools([...])` with only the subset agents may see.
-The two lists are independent, so **the tier a method sits in is the security
-model**, enforced by the platform rather than by convention. `nimbalyst-memory`
-already uses this pattern (`backend.ts:433`: "Not registered with
-registerMcpTools, so no agent sees them").
+The backend module is the only process that touches `.foreman/`.
 
-### Agent-visible — registered as MCP tools
+### Correction: registration tiering is not available to a panel
+
+An earlier revision of this design proposed exporting human-only methods
+*without* registering them as MCP tools, so agents could not see them. That does
+not work for Foreman, and the reason is worth recording so nobody re-proposes it:
+
+- `callBackendTool` routes through `findOwnedBackendTool` →`findBackendTool`,
+  which looks up `backendToolsByWorkspace` — a registry populated **only** by
+  `registerMcpTools` (`AIService.ts:4296`, `backendToolRegistry.ts:188`).
+- So an unregistered method is unreachable from the panel. `nimbalyst-memory`'s
+  host-only methods work because they are invoked by the **main process**, a
+  path an extension panel does not have.
+- `scope: 'global' | 'editor'` selects which agent surface a tool appears on. It
+  is not a visibility control and cannot hide a tool from agents.
+
+**Therefore: every method the panel calls must be registered, and anything the
+panel can call, an agent can call.** Tiering by registration is not a security
+boundary. All tools below are registered.
+
+### Where the gate is actually enforced
+
+Two mechanisms, both of which Foreman needs regardless:
+
+1. **Subagent tool allowlists — primary.** Claude Code subagents are defined
+   with an explicit `tools:` list. The BA, Engineer, and QA subagents are simply
+   not granted `foreman.set_design_gate`, `foreman.answer_question`,
+   `foreman.advance_stage`, or `foreman.recall_ticket`. An agent cannot call a
+   tool it was never given.
+2. **A `PreToolUse` hook — defence in depth.** It denies those four tool names
+   from agent sessions, and denies `Edit`/`Write` against `.foreman/**`. The
+   hook is required anyway, because a session with plain file tools could
+   otherwise rewrite `ticket.md` and set its own gate. One mechanism closes both
+   holes.
+
+The distinction the design still depends on is real, it just lives one layer up:
+the human-only tools are *defined* by the store and *withheld* from the agents,
+rather than hidden by the platform. The test that guards it therefore asserts on
+the subagent definitions and the hook config, not on what was registered.
+
+### Granted to agents — in the role subagents' tool allowlists
 
 | Tool | Caller | Purpose |
 |---|---|---|
@@ -145,7 +178,7 @@ registerMcpTools, so no agent sees them").
 | `foreman.write_impl_notes` | Eng | what was built |
 | `foreman.write_test_report` | QA | per-criterion results + verdict gate |
 
-### Host-only — exported but never registered
+### Withheld from agents — registered, but not granted to any role
 
 | Method | Why it must be host-only |
 |---|---|
@@ -326,9 +359,11 @@ enables when the last is answered; waive refuses to commit without a reason;
 focus returns to the originating card on close; a failed save restores the
 typed text.
 
-Structural: a test asserting the host-only methods are absent from the argument
-`registerMcpTools` was called with. That assertion is the gate's integrity — it
-must fail loudly if someone later registers `set_design_gate` by accident.
+Structural: a test asserting the four withheld tools appear in **no** role
+subagent's `tools:` allowlist, and that the `PreToolUse` deny-list names all four
+plus `.foreman/**`. That assertion is the gate's integrity — it must fail loudly
+if someone later grants `set_design_gate` to BA. Asserting on what
+`registerMcpTools` received would prove nothing, since every tool is registered.
 
 ## Decomposition
 
@@ -347,11 +382,13 @@ any point.
 
 ## Known gaps
 
-- **Tool tiering is not airtight.** A Claude Code session also has plain `Edit`
-  and `Write`, so a determined agent could edit `ticket.md` directly and set its
-  own gate. Closing this needs a `PreToolUse` hook blocking agent writes to
-  `.foreman/**`, which belongs with the roles and their hooks. Recorded as a gap
-  rather than papered over.
+- **Gate enforcement lands with the roles, not with the store.** Because the
+  platform cannot hide a panel-callable tool from agents, the withheld tools are
+  only actually withheld once the role subagents and the `PreToolUse` hook exist.
+  Until then the store defines the boundary but nothing enforces it, and any
+  session could call `set_design_gate` or edit `ticket.md` directly. This is the
+  single most important thing the roles plan must deliver, and it should not be
+  deferred past it.
 - **BA's completeness claim is unverified.** `completeness: complete` is trusted.
   A BA that claims completeness on a thin spec advances unattended. Mitigations
   available later: require a minimum criteria count, or have a cheap second model

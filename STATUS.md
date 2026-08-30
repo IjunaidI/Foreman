@@ -19,13 +19,14 @@ and typed handoff artifacts, which the pipeline depends on.
 | # | Plan | State |
 |---|---|---|
 | 1 | Shell and brand layer | **complete** |
-| 2 | The store: backend module, `.foreman/`, tool contract, gate decision | designed, not started |
+| 2 | The store: backend module, `.foreman/`, tool contract, gate decision | **planned**, not started |
 | 3 | The gate: ticket modal, answers, recall, intake | designed, not started |
 | 4 | The three roles (BA / Engineer / QA) as native subagents | not started |
 | 5 | Session spawning, worktree per ticket | not started |
 | 6 | The QA loop | not started |
 
 Design for plans 2 and 3: `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`
+Plan 2: `docs/superpowers/plans/2026-08-30-foreman-store.md` — 6 tasks, 47 steps
 
 Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
 
@@ -55,7 +56,8 @@ Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
 
 - **The design gate is by exception, not unconditional** (amends spec §4 step 3). BA runs on submit and auto-advances when it asserts completeness with no unanswered questions. Silence never advances a ticket — `completeness: complete` must be present.
 - **Tickets are files on disk.** `.foreman/<id>/` holds one markdown file per role. Git history is the audit trail. This replaces the `board.v1` storage built in Plan 1.
-- **The backend module is the only writer.** Panel and agents both go through its tools; the tier a method sits in (registered as MCP vs host-only) is the security model, enforced by the platform.
+- **The backend module is the only writer.** Panel and agents both go through its tools.
+- **Registration is not a security boundary.** `callBackendTool` reaches only registered tools, so every tool must be registered and anything the panel can call an agent could call. The four withheld tools are enforced by subagent tool allowlists plus a `PreToolUse` hook, which land with the roles plan — until then nothing enforces the gate.
 - **The host gets one patched line** so Nimbalyst launches into Foreman, recorded in `host-patches/` with a changelog for reapplication.
 
 ## Decisions locked
