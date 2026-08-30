@@ -1,9 +1,9 @@
 # Foreman — Status
 
 **Updated:** 2026-08-31
-**Branch:** `main`, working tree clean — **unpushed commits pending** (`git log --oneline origin/main..HEAD`, then `git push origin main`)
-**Phase:** Plans 1 and 2 complete and merged. Next is Plan 3, the ticket modal.
-**State:** 91 tests passing, both typechecks clean, all four graphify graphs built.
+**Branch:** `plan-3-ticket-modal`, working tree clean — **unpushed commits on both this branch and `main`** (`git log --oneline origin/main..HEAD`, then push)
+**Phase:** Plans 1, 2 and 3 complete. Next is Plan 4, the three roles — which is also where gate enforcement finally lands.
+**State:** 140 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
 
@@ -15,17 +15,20 @@ record for the current work is
 
 **First two minutes:**
 
-1. `git push origin main` — commits are waiting (count them with `git log --oneline origin/main..HEAD`).
+1. **Push, and decide about the branch.** Plan 3 sits on `plan-3-ticket-modal`,
+   unmerged; `main` also has unpushed commits. `git log --oneline origin/main..HEAD`.
+   A previous session's auto-mode classifier blocked `git push` outright — if that
+   recurs, push from a terminal rather than fighting it.
 2. Verify the hooks actually loaded (see "Hook loading" below). Try a `Write` to
-   `.foreman/x.md`; it should be denied.
-3. Skim "Next: Plan 3" — that plan has not been written yet, only designed.
+   `.foreman/x.md`; it should be denied. **Confirmed working 2026-08-31.**
+3. Skim "Next: Plan 4" — nothing enforces the gate until it ships.
 
 **Get running:**
 
 ```bash
 nvm use 24                       # 24 everywhere; npm 10 on Node 22 fails to install
 cd ~/Documents/GitHub/Foreman
-npm test                         # 91 tests, all passing
+npm run test:run                 # 140 tests, all passing (plain `npm test` watches)
 npm run typecheck                # clean
 
 # Build the extension (from inside the Nimbalyst checkout)
@@ -87,7 +90,7 @@ were caught only by looking at the running app while tests were green.
 |---|---|---|
 | 1 | Shell and brand layer | **complete** |
 | 2 | The store: backend module, `.foreman/`, tool contract, gate decision | **complete** |
-| 3 | The gate: ticket modal, answers, recall, intake | designed, not planned |
+| 3 | The gate: ticket modal, answers, recall, intake | **complete** |
 | 4 | The three roles (BA / Engineer / QA) as native subagents | not started |
 | 5 | Session spawning, worktree per ticket | not started |
 | 6 | The QA loop | not started |
@@ -96,8 +99,9 @@ were caught only by looking at the running app while tests were green.
 - Design for plans 2–3: `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`
 - Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
 - Plan 2: `docs/superpowers/plans/2026-08-30-foreman-store.md`
+- Plan 3: `docs/superpowers/plans/2026-08-31-foreman-ticket-modal.md`
 
-**91 tests, both typechecks clean.** Source layout:
+**140 tests, both typechecks clean.** Source layout:
 
 ```
 extension/src/
@@ -108,6 +112,8 @@ extension/src/
   board/              BoardPanel, StageColumn, TicketCard, GateStamp, Chip,
                       GateThreshold, Masthead, foremanClient, useTickets,
                       stages, transitions, types
+                      + ForemanDialog, TicketModal, IntakeDialog, GateActions,
+                        CriterionRow, QuestionRow, useTicketDetail
   styles/             tokens.css, board.css — all scoped to .foreman-root
 ```
 
@@ -128,35 +134,74 @@ appears on reload — proving the board is a projection, not a copy; a ticket wi
 ticket shows its file path and parse error and is never dropped; a downed store
 shows a banner with a working Retry rather than an empty board.
 
----
+**Plan 3** (verified in CCAR-P, fixtures removed afterwards): clicking a card
+opens the modal and **Nimbalyst's gutter and title bar stay visible and usable
+beside it** — the scrim measured `top 38, left 48` in a 1512x857 window, so it
+is bounded by `.foreman-root` and not the window; `Approve design` sat disabled
+reading `1 question unanswered`, and answering that question flipped the footer
+to `Ready to approve` with no reload; the answer reached
+`.foreman/FM-001/requirements.md` while `completeness` stayed `needs_input`,
+so nothing auto-advanced behind the approval; `Waive…` kept its commit button
+disabled until a reason was typed; approving stamped a human `PASS` and moved
+the card to Dev; an auto-advanced ticket's modal stamp rendered at opacity 0.6
+with ` auto` appended, plainly lighter than the human `PASS` beside it; the
+criteria list scrolls inside the modal with the gate footer staying put; Escape
+closed the modal and returned focus to the originating card; `New ticket`
+created FM-003 and it appeared at Intake.
 
-## Next: Plan 3, the ticket modal
-
-**Designed, not planned.** The spec's "The ticket modal" section holds the full
-design and was approved; no implementation plan exists yet. Starting Plan 3 means
-invoking `superpowers:writing-plans` against that spec section first, the same
-way Plan 2 was produced.
-
-Scope agreed: summary + acceptance criteria, open questions with your answers,
-and gate actions (approve / send back / waive). Artefact links and worktree info
-were explicitly deferred.
-
-The seam is already in place: `BoardPanel` passes `onOpen={() => {}}` to
-`StageColumn`. That no-op is what Plan 3 replaces.
-
-Client methods already built and tested, ready for the modal to call:
-`getTicket`, `answerQuestion`, `setDesignGate`, `recallTicket`, `createTicket`
-in `board/foremanClient.ts`.
-
-Design points that must survive into the plan:
-- The scrim covers `.foreman-root` only, never the window — Nimbalyst's gutter
-  and top bar stay usable behind it.
-- `Approve design` is disabled while any answer is null, and says why.
-- `Waive` requires a reason before it commits.
-- `Send back to BA` maps to `recall_ticket` in **both** states — at the gate and
-  after an auto-advance — because from BA's side they are the same event.
+One honest limit: focus does **not** return to the card when the decision moves
+the ticket to another column — the original DOM node is gone by then. Nothing to
+fix; worth knowing before someone files it as a bug.
 
 ---
+
+## Next: Plan 4, the three roles
+
+**Not started, and it carries the security gap.** BA / Engineer / QA as native
+Claude Code subagents, plus the two things that finally make the gate real:
+
+1. Role subagents whose `tools:` allowlists omit the four withheld tools.
+2. A `PreToolUse` hook denying those four names and `Edit`/`Write` on `.foreman/**`.
+
+Also lands here, per the spec: the three agent-facing tools declared but never
+built — `ask_question`, `write_impl_notes`, `write_test_report`. Nothing calls
+them until agents exist.
+
+The spec's testing section names the assertion Plan 4 must carry: **no role
+subagent's `tools:` allowlist contains any of the four withheld tools, and the
+`PreToolUse` deny-list names all four plus `.foreman/**`**. It must fail loudly
+if someone later grants `set_design_gate` to BA. Asserting on what
+`registerMcpTools` received proves nothing — every tool is registered.
+
+## What Plan 3 shipped
+
+The gate is resolvable end to end: click a card, read the criteria, answer BA's
+questions, and approve, waive, or send back. Plus intake, so work can be put on
+the board without hand-writing a file.
+
+```
+board/ForemanDialog.tsx    scrim + role=dialog + focus trap + Escape + focus return
+board/useTicketDetail.ts   one ticket: fetch, optimistic write, revert, refresh
+board/CriterionRow.tsx     status via effectiveStatus, never criterion.status
+board/QuestionRow.tsx      answered prose, or an input that saves on submit
+board/GateActions.tsx      approve / send back / waive + the reason prompt
+board/TicketModal.tsx      assembly, empty + malformed states
+board/IntakeDialog.tsx     title + details -> create_ticket
+```
+
+**Two decisions taken during the plan that the spec left open:**
+
+- **`Send back to BA` collects a reason, exactly like `Waive`.** The spec drew it
+  as a plain button, but `recallTicket` (`ticketStore.ts:240`) throws
+  `A recall needs a reason.` on blank input. A button that always fails is worse
+  than one that asks. Both share one reason prompt.
+- **The auto-advance annotation was already done.** The spec's decomposition
+  assigned it to Plan 3; Plan 2 had already shipped it at `board.css:272-281`.
+  Plan 3 mirrored those rules onto the modal header rather than rebuilding them.
+
+**Still deferred, deliberately:** artefact links and worktree info in the modal
+(agreed when the modal's scope was set); spawning the BA session on intake
+(intake writes the ticket, nothing runs — that is Plan 5).
 
 ## Decisions locked
 
@@ -190,13 +235,13 @@ Until then any session could approve its own gate or edit `ticket.md` directly.
 - **Node 24 everywhere** (`nvm use 24`). npm 10.9.3 on Node 22 fails Foreman's install with an arborist crash.
 - **The panel never owns host chrome** — title bar, gutter, project rail, window frame stay Nimbalyst's. Foreman states its own name via an in-canvas masthead.
 - **Typography cannot reach host chrome.** The theme system carries 20 colors only. Serif is panel-scoped; the chrome stays system-sans. Accepted as a deliberate chrome-vs-canvas split.
-- **The board does not watch the filesystem.** It loads on mount and on `reload()`. A ticket changed by an agent while the board is open needs a manual Retry. Worth adding once agents actually write during a session.
+- **The board still does not watch the filesystem.** It loads on mount and on `reload()`. The modal now triggers a reload after every write, which covers everything Plan 3 introduced, but a ticket an agent changes while the board sits idle is invisible until something reloads. Note the trap found live: with no error banner there is **no Retry button**, so the only manual reload is reloading the renderer. Worth fixing once agents write during a session.
 
 ## Still to do, carried over
 
 - **The host patch for launching into Foreman is NOT done.** Design is settled and the change is one line — the predicate at `App.tsx:921` currently reads `getPanelById(panelId)?.placement === 'sidebar'`; allowing `'fullscreen'` is the whole edit. It needs a `host-patches/` directory with the diff and a `CHANGELOG.md` for reapplication after upstream updates. Independent of every plan; can land any time.
 - **Three agent-facing tools are declared in the design but not built**: `ask_question`, `write_impl_notes`, `write_test_report`. Nothing calls them until agents exist, so they land with Plan 4.
-- **The branch is unmerged** at 15 commits. Plans 1 and 2 are both on it.
+- **Plan 3 is unmerged** on `plan-3-ticket-modal`. Nine commits: the plan doc, seven task commits, and this status update.
 
 ## Environment gotchas found the hard way
 
