@@ -33,16 +33,27 @@ designed around, not fought.
    This is what ports unchanged if Foreman ever escalates to its own app.
 6. **`NOT_VERIFIED` is a first-class `GateVerdict`.** A criterion with no
    runnable assertion is never a silent pass. Enforced in the type system.
+7. **Registration is not a security boundary.** `callBackendTool` reaches only
+   tools registered via `registerMcpTools`, so every tool must be registered and
+   anything the panel can call an agent can call. The four tools in
+   `WITHHELD_FROM_AGENTS` are withheld by subagent allowlists and a `PreToolUse`
+   hook — neither of which exists yet, so nothing enforces the gate today.
+8. **Silence never advances a ticket.** Auto-advance past the design gate
+   requires an explicit `completeness: complete` from BA. A missing field holds
+   the ticket, because the failure being guarded against is BA not asking.
 
 ## Repo layout
 
 ```
-docs/spec/foreman-rev2.md          the spec + audit amendments (A1-A9)
+docs/spec/foreman-rev2.md          the spec + audit amendments (A1-A10)
+docs/superpowers/specs/            design docs
 docs/superpowers/plans/            implementation plans
 extension/                         com.foreman itself, linked into Nimbalyst
-  manifest.json                    panel + theme contributions
+  manifest.json                    panel + theme + backendModule contributions
+  src/backend.ts                   the backend module: 8 MCP tools over the store
   src/host.d.ts                    the host contract Foreman declares it consumes
-  src/board/                       domain model + UI
+  src/store/                       frontmatter, schema, hash, gateDecision, ticketStore
+  src/board/                       UI + the panel-side client
   src/styles/                      tokens.css, board.css — all scoped
 STATUS.md                          current state, updated as work lands
 ```
@@ -62,10 +73,13 @@ cd ~/Documents/GitHub/nimbalyst/packages/extensions/foreman && npm run build
 nvm use 24 && cd ~/Documents/GitHub/nimbalyst/packages/electron && npm run dev
 ```
 
-Foreman is linked into `~/Documents/GitHub/nimbalyst/packages/extensions/foreman`.
-That path matters: `getBuiltinExtensionsDirectory()` treats
-`packages/extensions/` as the built-in trust domain, so backend modules are
-auto-granted with no consent prompt in dev.
+Foreman is linked into `~/Documents/GitHub/nimbalyst/packages/extensions/foreman`
+(a symlink; npm workspaces picks it up as `node_modules/@foreman/extension`).
+
+Note: earlier notes claimed this puts Foreman in the built-in trust domain with
+auto-granted backend modules. `isBuiltinExtensionPath` compares resolved real
+paths, and ours resolves outside `packages/extensions/`, so that is probably
+false. The module starts regardless. Treat the auto-grant claim as unverified.
 
 ## Design system
 

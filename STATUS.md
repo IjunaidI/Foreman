@@ -1,112 +1,191 @@
 # Foreman — Status
 
-**Updated:** 2026-08-29
-**Branch:** `feat/foreman-shell-and-brand`
+**Updated:** 2026-08-31
+**Branch:** `feat/foreman-shell-and-brand` — 15 commits ahead of `main`, unmerged, working tree clean
 **Phase:** Plans 1 and 2 complete. Next is Plan 3, the ticket modal.
 
-## Where the project stands
+---
 
-Architecture is settled and audited. Foreman is a private Nimbalyst extension,
-not a fork. The decision rests on a real audit of nimbalyst/nimbalyst @ v0.33.1,
-recorded as amendments A1–A9 in `docs/spec/foreman-rev2.md`.
+## Start here (resuming a session)
 
-Plans 1 and 2 are done. Foreman loads as a real extension, owns its content area,
-and now renders tickets read from `.foreman/` on disk through its own backend
-module. Auto-advance works: a ticket whose BA output asserts completeness with no
-open questions moves to Dev on its own and is stamped `PASS auto`, visibly
-distinct from a pass you granted. Next is Plan 3, the ticket modal.
+Read `CLAUDE.md` first for the hard constraints, then this file. The design of
+record for the current work is
+`docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`.
 
-## Plans
+**Get running:**
+
+```bash
+nvm use 24                       # 24 everywhere; npm 10 on Node 22 fails to install
+cd ~/Documents/GitHub/Foreman
+npm test                         # 91 tests, all passing
+npm run typecheck                # clean
+
+# Build the extension (from inside the Nimbalyst checkout)
+cd ~/Documents/GitHub/nimbalyst/packages/extensions/foreman && npm run build
+
+# Run the host — the env -u is required, see gotchas
+cd ~/Documents/GitHub/nimbalyst/packages/electron
+env -u ELECTRON_RUN_AS_NODE npx electron-vite dev
+```
+
+**To see tickets**, create `.foreman/FM-001/ticket.md` in whatever project
+Nimbalyst has open. Minimal valid ticket:
+
+```yaml
+---
+id: FM-001
+title: Add session export
+stage: ba
+created: 2026-08-31T09:00:00.000Z
+updated: 2026-08-31T09:00:00.000Z
+gates: {}
+retry:
+  attempt: 0
+  limit: 3
+---
+
+Export a session as markdown.
+```
+
+**An Electron instance may still be running from the last session** with CDP on
+port 9222. There is a CDP driver at
+`<scratchpad>/drive.mjs` used for visual verification — it takes a JS file and
+an optional PNG path. Screenshots proved genuinely valuable here: two real bugs
+were caught only by looking at the running app while tests were green.
+
+---
+
+## What exists
 
 | # | Plan | State |
 |---|---|---|
 | 1 | Shell and brand layer | **complete** |
 | 2 | The store: backend module, `.foreman/`, tool contract, gate decision | **complete** |
-| 3 | The gate: ticket modal, answers, recall, intake | designed, not started |
+| 3 | The gate: ticket modal, answers, recall, intake | designed, not planned |
 | 4 | The three roles (BA / Engineer / QA) as native subagents | not started |
 | 5 | Session spawning, worktree per ticket | not started |
 | 6 | The QA loop | not started |
 
-Design for plans 2 and 3: `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`
-Plan 2: `docs/superpowers/plans/2026-08-30-foreman-store.md` — 6 tasks, 47 steps
+- Spec of record: `docs/spec/foreman-rev2.md` (amendments A1–A10)
+- Design for plans 2–3: `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`
+- Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
+- Plan 2: `docs/superpowers/plans/2026-08-30-foreman-store.md`
 
-Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
+**91 tests, both typechecks clean.** Source layout:
 
-## Plan 1 tasks
+```
+extension/src/
+  backend.ts          backend module: 8 MCP tools, WITHHELD_FROM_AGENTS
+  host.d.ts           hand-written mirror of the host contract we consume
+  index.tsx           activate() captures services; panel entry
+  store/              frontmatter, ticketSchema, hash, gateDecision, ticketStore
+  board/              BoardPanel, StageColumn, TicketCard, GateStamp, Chip,
+                      GateThreshold, Masthead, foremanClient, useTickets,
+                      stages, transitions, types
+  styles/             tokens.css, board.css — all scoped to .foreman-root
+```
 
-- [x] **Task 1** — Repo scaffold and a loading extension *(code done; in-app verification pending)*
-- [x] **Task 2** — The Foreman theme *(5 tests green; in-app verification pending)*
-- [x] **Task 3** — The board domain model *(14 tests green)*
-- [x] **Task 4** — The board shell: columns and gate thresholds *(5 tests green)*
-- [x] **Task 5** — The job ticket and the gate stamp *(8 tests green)*
-- [x] **Task 6** — Identity polish: fonts, persistence, masthead *(4 tests green)*
+## Verified live, not just in tests
 
-**Plan 1 complete. 36 tests passing, typecheck clean, verified in the running app.**
+**Plan 1:** extension loads and appears in the gutter; `aiSupported: false` holds
+so nothing intrudes on the panel; Foreman Day recolors the whole app including
+the OS title bar; Zilla Slab and IBM Plex Mono render; every ticket is keyboard
+reachable with a focus ring; at 900px the board scrolls inside itself while the
+document does not.
 
-### Verified live in Nimbalyst
+**Plan 2:** the backend module starts and registers all eight tools; the board
+renders tickets read from `.foreman/`, and a file written while the app was open
+appears on reload — proving the board is a projection, not a copy; a ticket with
+`completeness: complete` and no open questions auto-advances to Dev with a
+`PASS auto` stamp visibly lighter than a human `PASS`; a ticket with no
+`requirements.md` holds at BA and raises the design gate count; a malformed
+ticket shows its file path and parse error and is never dropped; a downed store
+shows a banner with a working Retry rather than an empty board.
 
-- Extension builds and `Foreman` appears in the navigation gutter.
-- `aiSupported: false` holds — the panel takes the full content area with no chat sidebar intruding.
-- Foreman Day appears in the theme picker and recolors the whole app (`--nim-bg` = `#F2EDE3`, `--nim-primary` = `#3B3A8F`).
-- Board renders five columns with both gate channels between them, carrying truthful blocked-counts.
-- Zilla Slab and IBM Plex Mono both render from the bundled faces.
-- Gate stamps (PASS / CONCERNS / NOT VERIFIED) read as the signature element.
-- Every ticket is keyboard reachable with a 2px focus ring; exhausted retries flag red.
-- At a 900px viewport the board scrolls inside itself (1284 > 852) and the document does not overflow.
+---
 
-## Recent decisions
+## Next: Plan 3, the ticket modal
 
-- **The design gate is by exception, not unconditional** (amends spec §4 step 3). BA runs on submit and auto-advances when it asserts completeness with no unanswered questions. Silence never advances a ticket — `completeness: complete` must be present.
-- **Tickets are files on disk.** `.foreman/<id>/` holds one markdown file per role. Git history is the audit trail. This replaces the `board.v1` storage built in Plan 1.
-- **The backend module is the only writer.** Panel and agents both go through its tools.
-- **Registration is not a security boundary.** `callBackendTool` reaches only registered tools, so every tool must be registered and anything the panel can call an agent could call. The four withheld tools are enforced by subagent tool allowlists plus a `PreToolUse` hook, which land with the roles plan — until then nothing enforces the gate.
-- **The host gets one patched line** so Nimbalyst launches into Foreman, recorded in `host-patches/` with a changelog for reapplication.
+Designed in the spec's "The ticket modal" section but **not yet written as a
+plan**. Scope agreed: summary + acceptance criteria, open questions with your
+answers, and gate actions (approve / send back / waive). Artefact links and
+worktree info were explicitly deferred.
+
+The seam is already in place: `BoardPanel` passes `onOpen={() => {}}` to
+`StageColumn`. That no-op is what Plan 3 replaces.
+
+Client methods already built and tested, ready for the modal to call:
+`getTicket`, `answerQuestion`, `setDesignGate`, `recallTicket`, `createTicket`
+in `board/foremanClient.ts`.
+
+Design points that must survive into the plan:
+- The scrim covers `.foreman-root` only, never the window — Nimbalyst's gutter
+  and top bar stay usable behind it.
+- `Approve design` is disabled while any answer is null, and says why.
+- `Waive` requires a reason before it commits.
+- `Send back to BA` maps to `recall_ticket` in **both** states — at the gate and
+  after an auto-advance — because from BA's side they are the same event.
+
+---
 
 ## Decisions locked
 
-- **Base:** private Nimbalyst extension `com.foreman`, closed-source, MIT notice preserved.
+- **Base:** private Nimbalyst extension `com.foreman`, closed-source, MIT notice preserved in `NOTICE`.
 - **Engine:** Claude Code on the Max subscription. `ANTHROPIC_API_KEY` never set. Codex secondary so QA is cross-harness.
 - **Memory:** reuse the `nimbalyst-memory` engine as-is; Foreman builds only typed handoffs.
 - **Roles:** native Claude Code subagents + hooks + skills before any bespoke orchestration.
-- **Identity:** job-ticket manila, stamp-pad indigo accent, Zilla Slab + IBM Plex Mono, gate stamp as the signature.
+- **Identity:** job-ticket manila, stamp-pad indigo `#3B3A8F`, Zilla Slab + IBM Plex Mono, the gate stamp as the signature.
+- **The design gate is by exception** (amends spec §4 step 3). BA runs on submit and auto-advances when it asserts completeness with no unanswered questions. Silence never advances a ticket — `completeness: complete` must be present.
+- **Tickets are files on disk.** `.foreman/<id>/`, one markdown file per role, committed. Git history is the audit trail.
+- **The backend module is the only writer** of `ticket.md`.
+
+## The one open security gap
+
+**Nothing currently enforces the gate.** `callBackendTool` reaches only tools
+registered via `registerMcpTools`, so every tool must be registered — which means
+anything the panel can call, an agent can call. Registration is *not* a boundary.
+
+`WITHHELD_FROM_AGENTS` in `backend.ts` names the four tools no agent may call:
+`answer_question`, `set_design_gate`, `recall_ticket`, `advance_stage`. They are
+withheld only once the roles plan delivers both:
+
+1. Role subagents whose `tools:` allowlists omit them.
+2. A `PreToolUse` hook denying those four names and `Edit`/`Write` on `.foreman/**`.
+
+Until then any session could approve its own gate or edit `ticket.md` directly.
+**This is the most important thing Plan 4 must deliver and should not slip past it.**
 
 ## Known constraints
 
-- **Node 24 required throughout** (`nvm use 24`). npm 10.9.3 on Node 22 fails Foreman's install with an arborist crash (`Cannot read properties of null (reading 'edgesOut')`); npm 11.6.0 on Node 24.9.0 works. Use Node 24 for everything, not just Nimbalyst.
-- **The panel never owns host chrome** — title bar, gutter, project rail, window frame stay Nimbalyst's. Foreman states its own name via an in-canvas masthead instead.
-- **Serif cannot reach the host chrome.** The theme system carries colors only; typography is panel-scoped. Accepted as a deliberate chrome-vs-canvas split.
+- **Node 24 everywhere** (`nvm use 24`). npm 10.9.3 on Node 22 fails Foreman's install with an arborist crash.
+- **The panel never owns host chrome** — title bar, gutter, project rail, window frame stay Nimbalyst's. Foreman states its own name via an in-canvas masthead.
+- **Typography cannot reach host chrome.** The theme system carries 20 colors only. Serif is panel-scoped; the chrome stays system-sans. Accepted as a deliberate chrome-vs-canvas split.
+- **The board does not watch the filesystem.** It loads on mount and on `reload()`. A ticket changed by an agent while the board is open needs a manual Retry. Worth adding once agents actually write during a session.
 
-## Open questions
+## Still to do, carried over
 
-- ~~Symlink vs rsync~~ **Answered: the symlink works.** npm workspaces picks it up as `node_modules/@foreman/extension -> packages/extensions/foreman`. No sync loop needed.
-- Whether escalation to a standalone app on the vendored runtime is ever needed. Deferred until the chrome ceiling actually binds.
-
-## Verified live (Plan 2)
-
-- Backend module starts in its utility process and registers all eight tools.
-- The board renders tickets read from `.foreman/` — a file written while the app
-  was open appears on reload, proving the board is a projection, not a copy.
-- Auto-advance: a ticket with `completeness: complete` and no open questions
-  advances to Dev with a `PASS auto` stamp; one with no `requirements.md` holds
-  at BA and raises the design gate count.
-- A malformed ticket renders with its file path and parse error and is never
-  dropped; a store that is down shows a banner with a working Retry, not an
-  empty board.
+- **The host patch for launching into Foreman is NOT done.** Design is settled and the change is one line — the predicate at `App.tsx:921` currently reads `getPanelById(panelId)?.placement === 'sidebar'`; allowing `'fullscreen'` is the whole edit. It needs a `host-patches/` directory with the diff and a `CHANGELOG.md` for reapplication after upstream updates. Independent of every plan; can land any time.
+- **Three agent-facing tools are declared in the design but not built**: `ask_question`, `write_impl_notes`, `write_test_report`. Nothing calls them until agents exist, so they land with Plan 4.
+- **The branch is unmerged** at 15 commits. Plans 1 and 2 are both on it.
 
 ## Environment gotchas found the hard way
 
-- **`ELECTRON_RUN_AS_NODE=1`** is set in VS Code integrated terminals. It makes the Electron binary run as plain Node, so the app crashes at startup with `Cannot read properties of undefined (reading 'on')` on `electron.app`. Launch with `env -u ELECTRON_RUN_AS_NODE npx electron-vite dev`.
-- **`@nimbalyst/extension-sdk` must be linked into this repo**, not just present in the Nimbalyst workspace. The build runs from Foreman's real path, so Node resolves up Foreman's tree and never reaches Nimbalyst's `node_modules`. Fixed with `npm i -D file:../nimbalyst/packages/extension-sdk`.
+- **`ELECTRON_RUN_AS_NODE=1`** is set in VS Code integrated terminals. It makes the Electron binary run as plain Node, so the app dies at startup on `electron.app` being undefined. Always launch with `env -u ELECTRON_RUN_AS_NODE`.
+- **Never restart Electron while the old instance is shutting down.** The single-instance lock makes the new process exit immediately with an empty renderer. Wait for the process to disappear first.
+- **`enablement.default` must be `"disabled"`** — the only value the SDK supports (`permissions.ts:82`). `"enabled"` silently stops the backend module from starting, surfacing only as "Backend tool not available to this extension".
+- **Two React copies break every hook test.** `extension/` has its own `node_modules`. `vitest.config.ts` aliases and dedupes `react`/`react-dom` to the root copy.
+- **The root `tsconfig.json` needs `"node"` in `types`** — `["vitest/globals"]` alone excludes Node types so `node:fs/promises` will not resolve. The extension's own tsconfig excludes test files; it is for the build only.
+- **`@nimbalyst/extension-sdk` must be linked into this repo** (`npm i -D file:../nimbalyst/packages/extension-sdk`). The build runs from Foreman's real path, so Node resolves up Foreman's tree and never reaches Nimbalyst's `node_modules`.
 - **The SDK needs building before first use**: `npm run build --workspace=@nimbalyst/extension-sdk`.
 - **Use fontsource `latin-*` entrypoints.** The unscoped ones inline every subset as base64 and push the built CSS from 275kB to 581kB.
-- **`enablement.default` must be `"disabled"`.** It is the only value the SDK supports (`permissions.ts:82`); `"enabled"` silently stops the backend module from starting.
-- **Two React copies break the tests.** `extension/` has its own `node_modules` as an npm workspace of the Nimbalyst checkout. `vitest.config.ts` aliases and dedupes `react`/`react-dom` to the root copy; without it every hook test fails with "Invalid hook call".
-- **The root `tsconfig.json` needs `"node"` in `types`.** `["vitest/globals"]` alone excludes Node types, so `node:fs/promises` fails to resolve. The extension's own tsconfig excludes test files — it is for the build only.
-- **Never restart Electron while the old instance is shutting down.** The single-instance lock makes the new process exit immediately with an empty renderer. Wait for the process to disappear first.
 
-## Notes
+## Corrections to earlier claims
 
-- `README.md` carried an uncommitted edit predating this work ("A new beginning" vs the original "A one-stop solution for all problems"). It was swept into commit `ca67ac0` by a `git add -A`; revert it out if it should stand alone.
-- Two conveniences were folded forward from later plan steps into the initial scaffold: `resolveJsonModule` in `tsconfig.json` (plan had it conditional in Task 2) and `@testing-library/user-event` in devDependencies (plan installed it in Task 5).
+- **Foreman is probably NOT in the built-in trust domain.** Earlier notes (and spec A8) said the symlink into `packages/extensions/` gets built-in trust with auto-granted backend modules. `isBuiltinExtensionPath` compares against the resolved real path, which for our symlink is `~/Documents/GitHub/Foreman/extension` — outside the builtin dir. The module started anyway once `enablement.default` was valid, so this was never actually resolved. **Treat A8's auto-grant claim as unverified.**
+- **`host.d.ts` was wrong once already.** `storage.get` is synchronous, not a promise, and the tests mocked the same wrong shape so they passed while the panel crashed. **When adding a member, copy the real signature from `packages/extension-sdk/src/types/panel.ts` rather than inferring it.**
+
+## Housekeeping
+
+- `README.md` carried an uncommitted edit predating this work ("A new beginning" vs the original "A one-stop solution for all problems"), swept into commit `ca67ac0` by a `git add -A`. Revert it out if it should stand alone.
 - The app's theme was switched to Foreman Day during verification. Change it back in the theme picker if you want monokai.
-- `host.d.ts` is a hand-written mirror of the host contract. It was wrong once already (`storage.get` is synchronous, not a promise) and the mistake reached the running app because the tests mocked the same wrong shape. **When adding a member, copy the real signature from `packages/extension-sdk/src/types/panel.ts` rather than inferring it.**
+- Test tickets seeded into `~/Documents/GitHub/CCAR-P/.foreman/` during verification were removed; that repo's `git status` is clean.
