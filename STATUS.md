@@ -1,8 +1,9 @@
 # Foreman — Status
 
 **Updated:** 2026-08-31
-**Branch:** `main` — Plans 1 and 2 merged and pushed
-**Phase:** Plans 1 and 2 complete. Next is Plan 3, the ticket modal.
+**Branch:** `main`, working tree clean — **4 commits unpushed** (`git push origin main`)
+**Phase:** Plans 1 and 2 complete and merged. Next is Plan 3, the ticket modal.
+**State:** 91 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
 
@@ -11,6 +12,13 @@
 Read `CLAUDE.md` first for the hard constraints, then this file. The design of
 record for the current work is
 `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`.
+
+**First two minutes:**
+
+1. `git push origin main` — 4 commits are waiting.
+2. Verify the hooks actually loaded (see "Hook loading" below). Try a `Write` to
+   `.foreman/x.md`; it should be denied.
+3. Skim "Next: Plan 3" — that plan has not been written yet, only designed.
 
 **Get running:**
 
@@ -124,10 +132,14 @@ shows a banner with a working Retry rather than an empty board.
 
 ## Next: Plan 3, the ticket modal
 
-Designed in the spec's "The ticket modal" section but **not yet written as a
-plan**. Scope agreed: summary + acceptance criteria, open questions with your
-answers, and gate actions (approve / send back / waive). Artefact links and
-worktree info were explicitly deferred.
+**Designed, not planned.** The spec's "The ticket modal" section holds the full
+design and was approved; no implementation plan exists yet. Starting Plan 3 means
+invoking `superpowers:writing-plans` against that spec section first, the same
+way Plan 2 was produced.
+
+Scope agreed: summary + acceptance criteria, open questions with your answers,
+and gate actions (approve / send back / waive). Artefact links and worktree info
+were explicitly deferred.
 
 The seam is already in place: `BoardPanel` passes `onOpen={() => {}}` to
 `StageColumn`. That no-op is what Plan 3 replaces.
@@ -289,12 +301,19 @@ is required, see CLAUDE.md.
 subagent tool allowlists in the roles plan. Do not mistake it for a complete
 boundary.
 
-**The Claude Code hooks are still NOT loaded.** Re-verified 2026-08-31: a Write
-to `.foreman/` went through unblocked. `.claude/` did not exist when this session
-started, so the settings watcher never picked it up, and neither creating the
-files nor a later graphify install changed that. **Open `/hooks` once, or start a
-fresh session, to activate them.** All five are pipe-tested and schema-valid;
-they are simply not loaded yet.
+**Hook loading — verify, do not assume.** All five are pipe-tested and
+schema-valid, but they never loaded in the session that created them: `.claude/`
+did not exist at that session's start, so the settings watcher never picked it
+up. A fresh session should load them, since `.claude/` is now committed and
+present from the outset.
+
+**Confirm it in the first minute** rather than trusting it — attempt a `Write`
+to `.foreman/anything.md`. It should be **denied**. If the write succeeds, the
+hooks are not loaded: open `/hooks` once to reload config.
+
+Watch out for one false positive: `[graphify hook] launching background rebuild`
+appearing in Bash output proves nothing about Claude Code hooks — that message
+comes from graphify's **git** `post-commit` hook. It misled me once.
 
 ## Housekeeping
 
