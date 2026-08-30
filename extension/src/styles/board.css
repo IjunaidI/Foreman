@@ -221,3 +221,60 @@
   color: var(--nim-text-faint);
   font-variant-numeric: tabular-nums;
 }
+
+.foreman-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--fm-gap-card);
+  padding: var(--fm-gap-tight) var(--fm-gap-column);
+  background: var(--nim-bg-tertiary);
+  border-bottom: var(--fm-rule);
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-error);
+}
+
+.foreman-banner__action {
+  margin-left: auto;
+  padding: 2px 10px;
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-text);
+  background: transparent;
+  border: var(--fm-rule);
+  border-radius: var(--fm-radius);
+  cursor: pointer;
+}
+
+.foreman-banner__action:hover {
+  background: var(--nim-bg-hover);
+}
+
+.foreman-ticket[data-malformed='true'] {
+  border-left-color: var(--nim-error);
+  background: var(--nim-bg-tertiary);
+}
+
+.foreman-ticket__error {
+  margin: 0;
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-error);
+  word-break: break-all;
+}
+
+/* An unattended pass is legible as such: lighter, and annotated. */
+.foreman-ticket[data-gate-by='auto'] .foreman-stamp {
+  opacity: 0.6;
+}
+
+.foreman-ticket[data-gate-by='auto'] .foreman-stamp::after {
+  content: ' auto';
+  font-size: 0.85em;
+  letter-spacing: 0;
+}
+
+.foreman-chip[data-kind='unverified'] {
+  color: var(--nim-error);
+  border-color: var(--nim-error);
+}

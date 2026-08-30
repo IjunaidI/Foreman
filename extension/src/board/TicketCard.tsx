@@ -1,27 +1,41 @@
 import { ChipTag } from './Chip';
 import { GateStamp } from './GateStamp';
-import { retryExhausted } from './transitions';
-import type { Ticket } from './types';
+import { effectiveStatus } from '../store/hash';
+import type { TicketRecord } from '../store/ticketSchema';
+import type { Chip } from './types';
+
+/** Derive the card's chips from what the files actually contain. */
+function chipsFor(record: TicketRecord): Chip[] {
+  const chips: Chip[] = [];
+  if (record.requirements) chips.push({ kind: 'requirements', path: 'requirements.md' });
+  const retry = record.ticket.retry;
+  if (retry && retry.attempt > 0) {
+    chips.push({ kind: 'retry', attempt: retry.attempt, limit: retry.limit });
+  }
+  return chips;
+}
 
 export function TicketCard({
-  ticket,
+  record,
   onOpen,
 }: {
-  ticket: Ticket;
+  record: TicketRecord;
   onOpen: (id: string) => void;
 }) {
-  const exhausted = retryExhausted(ticket);
-  const gateChip = ticket.chips.find((c) => c.kind === 'gate');
-  const stamped =
-    gateChip && gateChip.kind === 'gate' && gateChip.verdict !== 'AWAITING'
-      ? gateChip.verdict
-      : undefined;
+  const { ticket, malformed } = record;
+  const retry = ticket.retry ?? { attempt: 0, limit: 3 };
+  const exhausted = retry.attempt >= retry.limit && retry.attempt > 0;
+  const gate = ticket.gates?.verdict ?? ticket.gates?.design;
+  const unverified =
+    record.requirements?.criteria?.some((c) => effectiveStatus(c) === 'not_verified') ?? false;
 
   return (
     <article
       className="foreman-ticket"
       data-testid={`ticket-${ticket.id}`}
       data-exhausted={exhausted ? 'true' : 'false'}
+      data-gate-by={gate?.by ?? 'none'}
+      data-malformed={malformed ? 'true' : 'false'}
       tabIndex={0}
       role="button"
       onClick={() => onOpen(ticket.id)}
@@ -34,18 +48,26 @@ export function TicketCard({
     >
       <header className="foreman-ticket__head">
         <span className="foreman-ticket__id">{ticket.id}</span>
-        {stamped ? <GateStamp verdict={stamped} /> : null}
+        {gate && !malformed ? <GateStamp verdict={gate.verdict} /> : null}
       </header>
-      <h4 className="foreman-ticket__title">{ticket.title}</h4>
-      {ticket.chips.length > 0 ? (
-        <footer className="foreman-ticket__chips">
-          {ticket.chips
-            .filter((c) => c.kind !== 'gate')
-            .map((c, i) => (
+
+      {malformed ? (
+        <>
+          <h4 className="foreman-ticket__title">Could not read this ticket</h4>
+          <p className="foreman-ticket__error">{malformed.file}</p>
+          <p className="foreman-ticket__error">{malformed.reason}</p>
+        </>
+      ) : (
+        <>
+          <h4 className="foreman-ticket__title">{ticket.title}</h4>
+          <footer className="foreman-ticket__chips">
+            {chipsFor(record).map((c, i) => (
               <ChipTag key={`${c.kind}-${i}`} chip={c} />
             ))}
-        </footer>
-      ) : null}
+            {unverified ? <span className="foreman-chip" data-kind="unverified">UNVERIFIED</span> : null}
+          </footer>
+        </>
+      )}
     </article>
   );
 }

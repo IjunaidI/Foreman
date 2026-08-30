@@ -1,8 +1,16 @@
 import { TicketCard } from './TicketCard';
 import type { Stage } from './stages';
-import type { Ticket } from './types';
+import type { TicketRecord } from '../store/ticketSchema';
 
-export function StageColumn({ stage, tickets }: { stage: Stage; tickets: Ticket[] }) {
+export function StageColumn({
+  stage,
+  tickets,
+  onOpen,
+}: {
+  stage: Stage;
+  tickets: TicketRecord[];
+  onOpen: (id: string) => void;
+}) {
   return (
     <section className="foreman-column" data-testid={`column-${stage.id}`}>
       <div className="foreman-column__head">
@@ -12,9 +20,7 @@ export function StageColumn({ stage, tickets }: { stage: Stage; tickets: Ticket[
       {tickets.length === 0 ? (
         <p className="foreman-column__empty">{stage.empty}</p>
       ) : (
-        tickets.map((t) => (
-          <TicketCard key={t.id} ticket={t} onOpen={() => {}} />
-        ))
+        tickets.map((t) => <TicketCard key={t.ticket.id} record={t} onOpen={onOpen} />)
       )}
     </section>
   );

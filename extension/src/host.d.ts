@@ -24,3 +24,23 @@ export interface ForemanHost {
 export interface ForemanPanelProps {
   host: ForemanHost;
 }
+
+/**
+ * The slice of ExtensionServices Foreman uses. `callBackendTool` is NOT on
+ * PanelHost — it lives here, and the panel only reaches it because index.tsx
+ * captures this object during activate(). Tool names are namespaced by the host
+ * as `foreman.<tool>`.
+ */
+export interface ForemanServices {
+  ai?: {
+    callBackendTool(
+      toolName: string,
+      args?: Record<string, unknown>,
+      workspacePath?: string
+    ): Promise<unknown>;
+  };
+}
+
+export interface ExtensionContextLike {
+  services: ForemanServices;
+}

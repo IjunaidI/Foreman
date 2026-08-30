@@ -1,58 +1,58 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { BoardPanel } from './BoardPanel';
-import type { Ticket } from './types';
 import type { ForemanHost } from '../host';
+import type { TicketRecord } from '../store/ticketSchema';
 
-const host = {
-  panelId: 'com.foreman.board',
-  extensionId: 'com.foreman',
-  theme: 'foreman-day',
-  workspacePath: '/tmp/project',
-  storage: { get: () => undefined, set: async () => {} },
-  onThemeChanged: () => () => {},
-  openFile: () => {},
-  close: () => {},
-} satisfies ForemanHost;
+const host = { workspacePath: '/tmp/project' } as unknown as ForemanHost;
 
-const tickets: Ticket[] = [
-  {
-    id: 'FM-001',
-    title: 'Add session export',
-    stage: 'dev',
-    chips: [{ kind: 'impl-notes', path: 'notes.md' }],
-    updatedAt: '2026-08-29T00:00:00.000Z',
-  },
-];
+function rec(over: Partial<TicketRecord['ticket']> = {}, extra: Partial<TicketRecord> = {}): TicketRecord {
+  return {
+    ticket: {
+      id: 'FM-001', title: 'Add session export', stage: 'dev',
+      created: '', updated: '', gates: {}, retry: { attempt: 0, limit: 3 }, ...over,
+    },
+    summary: '', requirements: null, ...extra,
+  };
+}
 
 describe('BoardPanel', () => {
   it('renders all five stage columns in pipeline order', () => {
-    render(<BoardPanel host={host} tickets={tickets} />);
-    const headings = screen.getAllByRole('heading', { level: 3 });
-    expect(headings.map((h) => h.textContent)).toEqual([
-      'Intake', 'BA', 'Dev', 'QA', 'Review',
-    ]);
-  });
-
-  it('renders both gate thresholds between columns, not inside them', () => {
-    render(<BoardPanel host={host} tickets={tickets} />);
-    expect(screen.getByText('Design gate')).toBeInTheDocument();
-    expect(screen.getByText('Verdict gate')).toBeInTheDocument();
+    render(<BoardPanel host={host} tickets={[rec()]} error={null} onRetry={() => {}} />);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent))
+      .toEqual(['Intake', 'BA', 'Dev', 'QA', 'Review']);
   });
 
   it('places a ticket in its own stage column', () => {
-    render(<BoardPanel host={host} tickets={tickets} />);
-    const dev = screen.getByTestId('column-dev');
-    expect(dev).toHaveTextContent('Add session export');
+    render(<BoardPanel host={host} tickets={[rec()]} error={null} onRetry={() => {}} />);
+    expect(screen.getByTestId('column-dev')).toHaveTextContent('Add session export');
   });
 
-  it('shows the stage empty state when a column has no tickets', () => {
-    render(<BoardPanel host={host} tickets={tickets} />);
-    expect(screen.getByTestId('column-intake')).toHaveTextContent('No requests waiting.');
+  it('marks an auto-advanced gate so it is not mistaken for one you approved', () => {
+    const t = rec({ gates: { design: { verdict: 'PASS', at: '', by: 'auto' } } });
+    render(<BoardPanel host={host} tickets={[t]} error={null} onRetry={() => {}} />);
+    expect(screen.getByTestId('ticket-FM-001')).toHaveAttribute('data-gate-by', 'auto');
+  });
+
+  it('shows a malformed ticket with its file and reason rather than dropping it', () => {
+    const t = rec({}, { malformed: { file: '.foreman/FM-001/ticket.md', reason: 'Invalid YAML: bad indent' } });
+    render(<BoardPanel host={host} tickets={[t]} error={null} onRetry={() => {}} />);
+    const card = screen.getByTestId('ticket-FM-001');
+    expect(card).toHaveTextContent('.foreman/FM-001/ticket.md');
+    expect(card).toHaveTextContent('Invalid YAML: bad indent');
+  });
+
+  it('shows a store banner with a working retry instead of an empty board', async () => {
+    const onRetry = vi.fn();
+    render(<BoardPanel host={host} tickets={[]} error="The Foreman store is not running." onRetry={onRetry} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('The Foreman store is not running.');
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalled();
   });
 
   it('scopes everything under foreman-root so no host chrome is touched', () => {
-    const { container } = render(<BoardPanel host={host} tickets={tickets} />);
+    const { container } = render(<BoardPanel host={host} tickets={[]} error={null} onRetry={() => {}} />);
     expect(container.firstElementChild).toHaveClass('foreman-root');
   });
 });

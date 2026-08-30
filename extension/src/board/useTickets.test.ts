@@ -1,64 +1,56 @@
-import { describe, it, expect, vi } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import { useTickets } from './useTickets';
+import { setForemanServices } from './foremanClient';
 import type { ForemanHost } from '../host';
-import type { Ticket } from './types';
 
-/**
- * Mirrors the real host contract: storage.get is SYNCHRONOUS, storage.set is
- * async. An earlier version of this test mocked get as a promise, which hid a
- * crash in the running app.
- */
-function hostWith(stored?: Ticket[]) {
-  const set = vi.fn(async () => {});
-  const host = {
-    panelId: 'com.foreman.board',
-    extensionId: 'com.foreman',
-    theme: 'foreman-day',
-    workspacePath: '/tmp/project',
-    storage: { get: () => stored, set },
-    onThemeChanged: () => () => {},
-    openFile: () => {},
-    close: () => {},
-  } as unknown as ForemanHost;
-  return { host, set };
+const host = { workspacePath: '/tmp/project' } as unknown as ForemanHost;
+
+function withBackend(impl: () => Promise<unknown>) {
+  const callBackendTool = vi.fn(impl);
+  setForemanServices({ ai: { callBackendTool } });
+  return callBackendTool;
 }
 
-const sample: Ticket = {
-  id: 'FM-001',
-  title: 'Add session export',
-  stage: 'ba',
-  chips: [],
-  updatedAt: '2026-08-29T00:00:00.000Z',
-};
+beforeEach(() => setForemanServices(null));
+
+const rec = (id: string) => ({
+  ticket: { id, title: id, stage: 'ba', created: '', updated: '', gates: {}, retry: { attempt: 0, limit: 3 } },
+  summary: '', requirements: null,
+});
 
 describe('useTickets', () => {
-  it('starts empty when storage holds nothing', () => {
-    const { host } = hostWith(undefined);
+  it('loads tickets from the store', async () => {
+    withBackend(async () => ({ tickets: [rec('FM-001')] }));
     const { result } = renderHook(() => useTickets(host));
+    await waitFor(() => expect(result.current.tickets).toHaveLength(1));
+    expect(result.current.error).toBeNull();
+  });
+
+  it('reports the store being unavailable instead of showing an empty board', async () => {
+    const { result } = renderHook(() => useTickets(host));
+    await waitFor(() => expect(result.current.error).toMatch(/not running/i));
     expect(result.current.tickets).toEqual([]);
   });
 
-  it('hydrates on the first render, with no loading state', () => {
-    const { host } = hostWith([sample]);
+  it('reports a backend error message', async () => {
+    withBackend(async () => { throw new Error('permission denied'); });
     const { result } = renderHook(() => useTickets(host));
-    expect(result.current.tickets).toHaveLength(1);
-    expect(result.current.tickets[0].id).toBe('FM-001');
+    await waitFor(() => expect(result.current.error).toMatch(/permission denied/));
   });
 
-  it('writes tickets back to storage under a versioned key', () => {
-    const { host, set } = hostWith([]);
-    const { result } = renderHook(() => useTickets(host));
-    act(() => {
-      result.current.setTickets([sample]);
+  it('reloads on demand and clears a previous error', async () => {
+    let fail = true;
+    withBackend(async () => {
+      if (fail) throw new Error('permission denied');
+      return { tickets: [rec('FM-001')] };
     });
-    expect(set).toHaveBeenCalledWith('board.v1', [sample]);
-  });
+    const { result } = renderHook(() => useTickets(host));
+    await waitFor(() => expect(result.current.error).toBeTruthy());
 
-  it('never calls then on the value storage.get returns', () => {
-    // Regression guard for the crash: a synchronous get returning undefined
-    // was being treated as a promise.
-    const { host } = hostWith(undefined);
-    expect(() => renderHook(() => useTickets(host))).not.toThrow();
+    fail = false;
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.error).toBeNull());
+    expect(result.current.tickets).toHaveLength(1);
   });
 });

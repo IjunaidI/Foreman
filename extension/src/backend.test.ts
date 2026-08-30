@@ -6,7 +6,8 @@ import { activate, TOOL_DESCRIPTORS, WITHHELD_FROM_AGENTS } from './backend';
 
 async function start() {
   const root = await mkdtemp(path.join(tmpdir(), 'foreman-be-'));
-  const registerMcpTools = vi.fn(async () => ({ registered: [] as string[] }));
+  type ToolArg = Array<{ name: string; description?: string; inputSchema?: unknown }>;
+  const registerMcpTools = vi.fn(async (_tools: ToolArg) => ({ registered: [] as string[] }));
   const mod = await activate({
     services: {
       workspacePath: root,
@@ -22,7 +23,7 @@ async function start() {
 describe('backend module', () => {
   it('registers every declared tool', async () => {
     const { root, registerMcpTools } = await start();
-    const registered = registerMcpTools.mock.calls[0][0].map((t: { name: string }) => t.name);
+    const registered = (registerMcpTools.mock.calls[0]?.[0] ?? []).map((t) => t.name);
     expect(registered.sort()).toEqual(TOOL_DESCRIPTORS.map((t) => t.name).sort());
     await rm(root, { recursive: true, force: true });
   });
@@ -37,7 +38,7 @@ describe('backend module', () => {
 
   it('registers the withheld tools too, because the panel must reach them', async () => {
     const { root, registerMcpTools } = await start();
-    const registered = registerMcpTools.mock.calls[0][0].map((t: { name: string }) => t.name);
+    const registered = (registerMcpTools.mock.calls[0]?.[0] ?? []).map((t) => t.name);
     for (const name of WITHHELD_FROM_AGENTS) {
       expect(registered).toContain(name);
     }

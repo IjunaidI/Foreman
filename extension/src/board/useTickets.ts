@@ -1,23 +1,36 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { listTickets } from './foremanClient';
 import type { ForemanHost } from '../host';
-import type { Ticket } from './types';
+import type { TicketRecord } from '../store/ticketSchema';
 
-const KEY = 'board.v1';
-
+/**
+ * Tickets come from `.foreman/` via the backend module. There is no local copy:
+ * the files are the source of truth, so the board never has state the store
+ * disagrees with.
+ */
 export function useTickets(host: ForemanHost) {
-  // The host's storage.get is synchronous, so the board can hydrate on the
-  // first render with no loading state and no write-back race.
-  const [tickets, setTicketsState] = useState<Ticket[]>(
-    () => host.storage.get<Ticket[]>(KEY) ?? []
-  );
+  const [tickets, setTickets] = useState<TicketRecord[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
 
-  const setTickets = useCallback(
-    (next: Ticket[]) => {
-      setTicketsState(next);
-      void host.storage.set(KEY, next);
-    },
-    [host]
-  );
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
 
-  return { tickets, setTickets };
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const next = await listTickets();
+        if (cancelled) return;
+        setTickets(next);
+        setError(null);
+      } catch (err) {
+        if (cancelled) return;
+        setTickets([]);
+        setError((err as Error).message);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [host, nonce]);
+
+  return { tickets, error, reload };
 }

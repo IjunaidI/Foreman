@@ -1,0 +1,58 @@
+import type { ForemanServices } from '../host';
+import type { TicketRecord } from '../store/ticketSchema';
+import type { GateVerdict } from './types';
+
+/** Raised when the backend module is not reachable, so the board can say so plainly. */
+export class ForemanBackendUnavailable extends Error {
+  constructor() {
+    super('The Foreman store is not running.');
+    this.name = 'ForemanBackendUnavailable';
+  }
+}
+
+let services: ForemanServices | null = null;
+
+/** Called once from activate(). The panel has no other route to callBackendTool. */
+export function setForemanServices(next: ForemanServices | null): void {
+  services = next;
+}
+
+async function call<T>(tool: string, args: Record<string, unknown> = {}): Promise<T> {
+  const ai = services?.ai;
+  if (!ai?.callBackendTool) throw new ForemanBackendUnavailable();
+  return (await ai.callBackendTool(`foreman.${tool}`, args)) as T;
+}
+
+export async function listTickets(): Promise<TicketRecord[]> {
+  const res = await call<{ tickets: TicketRecord[] }>('list_tickets');
+  return res?.tickets ?? [];
+}
+
+export async function getTicket(id: string): Promise<TicketRecord> {
+  return await call<TicketRecord>('get_ticket', { id });
+}
+
+export async function createTicket(title: string, summary: string): Promise<string> {
+  const res = await call<{ id: string }>('create_ticket', { title, summary });
+  return res.id;
+}
+
+export async function answerQuestion(
+  id: string,
+  questionId: string,
+  answer: string
+): Promise<void> {
+  await call('answer_question', { id, question_id: questionId, answer });
+}
+
+export async function setDesignGate(
+  id: string,
+  verdict: GateVerdict,
+  reason?: string
+): Promise<void> {
+  await call('set_design_gate', { id, verdict, ...(reason ? { reason } : {}) });
+}
+
+export async function recallTicket(id: string, reason: string): Promise<void> {
+  await call('recall_ticket', { id, reason });
+}
