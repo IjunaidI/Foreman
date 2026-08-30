@@ -1,0 +1,148 @@
+import { ForemanDialog } from './ForemanDialog';
+import { GateStamp } from './GateStamp';
+import { CriterionRow } from './CriterionRow';
+import { QuestionRow } from './QuestionRow';
+import { GateActions } from './GateActions';
+import { useTicketDetail } from './useTicketDetail';
+import { STAGES } from './stages';
+import type { StageId } from './types';
+
+const TITLE_ID = 'foreman-modal-title';
+
+const stageLabel = (id: StageId): string => STAGES.find((s) => s.id === id)?.label ?? id;
+
+/**
+ * Where a held ticket is resolved, and where a ticket that advanced unattended
+ * can be inspected after the fact. The stamp reads at the top and the actions
+ * write at the bottom — the same split as the work order the card stands for.
+ */
+export function TicketModal({
+  id,
+  onClose,
+  onChanged,
+}: {
+  id: string;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const { record, loading, error, actionError, busy, answer, setGate, sendBack } =
+    useTicketDetail(id, onChanged);
+
+  if (loading || (!record && !error)) {
+    return (
+      <ForemanDialog labelledBy={TITLE_ID} testId="ticket-modal" onClose={onClose}>
+        <h2 className="foreman-modal__title" id={TITLE_ID}>{id}</h2>
+        <p className="foreman-modal__empty">Reading the ticket…</p>
+      </ForemanDialog>
+    );
+  }
+
+  if (!record) {
+    return (
+      <ForemanDialog labelledBy={TITLE_ID} testId="ticket-modal" onClose={onClose}>
+        <h2 className="foreman-modal__title" id={TITLE_ID}>{id}</h2>
+        <p className="foreman-modal__error" role="alert">
+          {error} — .foreman/{id}/ticket.md
+        </p>
+        <button type="button" className="foreman-button" onClick={onClose}>Close</button>
+      </ForemanDialog>
+    );
+  }
+
+  const { ticket, summary, requirements, malformed } = record;
+  // The same expression the card uses, so you recognise the ticket you clicked.
+  const gate = ticket.gates?.verdict ?? ticket.gates?.design;
+  const criteria = requirements?.criteria ?? [];
+  const questions = requirements?.questions ?? [];
+  const unanswered = questions.filter((q) => q.answer === null || q.answer === undefined).length;
+  const retry = ticket.retry ?? { attempt: 0, limit: 3 };
+
+  return (
+    <ForemanDialog labelledBy={TITLE_ID} testId="ticket-modal" onClose={onClose}>
+      <header className="foreman-modal__head" data-testid="modal-head" data-gate-by={gate?.by ?? 'none'}>
+        <span className="foreman-ticket__id">{ticket.id}</span>
+        {gate && !malformed ? <GateStamp verdict={gate.verdict} /> : null}
+        <button
+          type="button"
+          className="foreman-modal__close"
+          aria-label="Close ticket"
+          onClick={onClose}
+        >
+          ✕
+        </button>
+      </header>
+
+      <h2 className="foreman-modal__title" id={TITLE_ID}>
+        {malformed ? 'Could not read this ticket' : ticket.title}
+      </h2>
+      <p className="foreman-modal__stage">
+        {stageLabel(ticket.stage)}
+        {retry.attempt > 0 ? ` · retry ${retry.attempt} of ${retry.limit}` : ''}
+      </p>
+
+      <div className="foreman-modal__body">
+        {malformed ? (
+          <p className="foreman-modal__error">
+            {malformed.file} — {malformed.reason}
+          </p>
+        ) : (
+          <>
+            <section className="foreman-modal__section">
+              <h3 className="foreman-modal__section-name">Summary</h3>
+              {summary.trim() ? (
+                <p className="foreman-modal__prose">{summary.trim()}</p>
+              ) : (
+                <p className="foreman-modal__empty">No summary on this ticket.</p>
+              )}
+            </section>
+
+            <section className="foreman-modal__section">
+              <h3 className="foreman-modal__section-name">
+                Acceptance criteria
+                <span className="foreman-modal__count">{criteria.length}</span>
+              </h3>
+              {requirements === null ? (
+                <p className="foreman-modal__empty">No requirements yet — BA hasn&apos;t run.</p>
+              ) : criteria.length === 0 ? (
+                <p className="foreman-modal__empty">BA produced no acceptance criteria.</p>
+              ) : (
+                <ul className="foreman-modal__list">
+                  {criteria.map((c) => <CriterionRow key={c.id} criterion={c} />)}
+                </ul>
+              )}
+            </section>
+
+            <section className="foreman-modal__section">
+              <h3 className="foreman-modal__section-name">
+                Open questions
+                <span className="foreman-modal__count">{unanswered} unanswered</span>
+              </h3>
+              {questions.length === 0 ? (
+                <p className="foreman-modal__empty">Nothing waiting on you.</p>
+              ) : (
+                <ul className="foreman-modal__list">
+                  {questions.map((q) => (
+                    <QuestionRow key={q.id} question={q} disabled={busy} onAnswer={answer} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+
+      {actionError ? (
+        <p className="foreman-modal__error" role="alert">{actionError}</p>
+      ) : null}
+
+      <GateActions
+        unansweredCount={unanswered}
+        disabledReason={malformed ? 'This ticket could not be read.' : null}
+        busy={busy}
+        onApprove={() => setGate('PASS')}
+        onWaive={(reason) => setGate('WAIVED', reason)}
+        onSendBack={sendBack}
+      />
+    </ForemanDialog>
+  );
+}

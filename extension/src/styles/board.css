@@ -472,3 +472,113 @@
   flex-wrap: wrap;
   gap: var(--fm-gap-tight);
 }
+
+.foreman-modal__head {
+  display: flex;
+  align-items: center;
+  gap: var(--fm-gap-tight);
+}
+
+.foreman-modal__close {
+  margin-left: auto;
+  padding: 0 4px;
+  font-family: var(--fm-font-data);
+  font-size: 0.875rem;
+  color: var(--nim-text-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.foreman-modal__close:hover { color: var(--nim-text); }
+
+.foreman-modal__title {
+  margin: 0;
+  font-family: var(--fm-font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.foreman-modal__stage {
+  margin: 0;
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-text-faint);
+}
+
+/* Criteria scroll inside the modal so the gate footer is always reachable. */
+.foreman-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-card);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--fm-gap-tight) 0;
+}
+
+.foreman-modal__section-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--fm-gap-tight);
+  margin: 0 0 var(--fm-gap-tight);
+  padding-bottom: var(--fm-gap-hair);
+  font-family: var(--fm-font-display);
+  font-size: var(--fm-size-stage);
+  font-weight: 600;
+  letter-spacing: var(--fm-track-wide);
+  text-transform: uppercase;
+  border-bottom: var(--fm-rule);
+}
+
+.foreman-modal__count {
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--nim-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.foreman-modal__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.foreman-modal__prose {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.foreman-modal__empty {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-style: italic;
+  color: var(--nim-text-faint);
+}
+
+.foreman-modal__error {
+  margin: 0;
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-error);
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/* Mirrors the card rules at the top of this file: an unattended pass is legible
+   as such wherever it appears. */
+.foreman-modal__head[data-gate-by='auto'] .foreman-stamp {
+  opacity: 0.6;
+}
+
+.foreman-modal__head[data-gate-by='auto'] .foreman-stamp::after {
+  content: ' auto';
+  font-size: 0.85em;
+  letter-spacing: 0;
+}

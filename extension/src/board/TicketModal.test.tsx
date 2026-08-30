@@ -1,0 +1,110 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { TicketModal } from './TicketModal';
+import { setForemanServices } from './foremanClient';
+import type { TicketRecord } from '../store/ticketSchema';
+
+beforeEach(() => setForemanServices(null));
+
+function rec(over: Partial<TicketRecord> = {}): TicketRecord {
+  return {
+    ticket: {
+      id: 'FM-003', title: 'Retry bounded QA loop', stage: 'qa',
+      created: '', updated: '', gates: {}, retry: { attempt: 2, limit: 3 },
+    },
+    summary: 'Bound the QA retry loop at three attempts.',
+    requirements: {
+      completeness: 'needs_input',
+      criteria: [{ id: 'AC-1', text: 'Stops at three', status: 'not_verified' }],
+      questions: [{ id: 'Q-1', asked_by: 'BA', asked_at: '2026-08-29T09:40:00.000Z', text: 'What limit?', answer: null, answered_at: null }],
+    },
+    ...over,
+  };
+}
+
+function backend(handlers: Record<string, (args: Record<string, unknown>) => unknown>) {
+  const callBackendTool = vi.fn(async (name: string, args: Record<string, unknown>) => {
+    const fn = handlers[name.replace(/^foreman\./, '')];
+    if (!fn) throw new Error(`unexpected tool ${name}`);
+    return fn(args);
+  });
+  setForemanServices({ ai: { callBackendTool } });
+  return callBackendTool;
+}
+
+describe('TicketModal', () => {
+  it('names the ticket and where it sits', async () => {
+    backend({ get_ticket: () => rec() });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByRole('heading', { name: 'Retry bounded QA loop' })).toBeInTheDocument();
+    expect(screen.getByTestId('ticket-modal')).toHaveTextContent('QA · retry 2 of 3');
+  });
+
+  it('shows the summary, the criteria, and the unanswered count', async () => {
+    backend({ get_ticket: () => rec() });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByText('Bound the QA retry loop at three attempts.')).toBeInTheDocument();
+    expect(screen.getByTestId('criterion-AC-1')).toBeInTheDocument();
+    expect(screen.getByTestId('gate-note')).toHaveTextContent('1 question unanswered');
+  });
+
+  it('marks an unattended pass so it is never mistaken for one you read', async () => {
+    backend({ get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'dev', gates: { design: { verdict: 'PASS', at: '', by: 'auto' } } } }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId('modal-head')).toHaveAttribute('data-gate-by', 'auto'));
+    expect(screen.getByTestId('stamp-PASS')).toBeInTheDocument();
+  });
+
+  it('says BA has not run when there are no requirements', async () => {
+    backend({ get_ticket: () => rec({ requirements: null }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByText("No requirements yet — BA hasn't run.")).toBeInTheDocument();
+  });
+
+  it('opens a malformed ticket to its file and parse error, with the gate closed', async () => {
+    backend({ get_ticket: () => rec({ malformed: { file: '.foreman/FM-003/ticket.md', reason: 'Invalid YAML: bad indent' } }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByText(/Invalid YAML: bad indent/)).toBeInTheDocument();
+    expect(screen.getByText(/\.foreman\/FM-003\/ticket\.md/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve design' })).toBeDisabled();
+  });
+
+  it('records an approval as a human PASS and reloads the board', async () => {
+    const answered = rec();
+    answered.requirements!.questions[0].answer = 'Three.';
+    answered.requirements!.questions[0].answered_at = '2026-08-29T10:02:00.000Z';
+    const call = backend({ get_ticket: () => answered, set_design_gate: () => ({ ok: true }) });
+    const onChanged = vi.fn();
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={onChanged} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve design' }));
+    expect(call).toHaveBeenCalledWith('foreman.set_design_gate', { id: 'FM-003', verdict: 'PASS' });
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it('leaves send-back available on a ticket that already advanced', async () => {
+    backend({ get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'dev', gates: { design: { verdict: 'PASS', at: '', by: 'auto' } } } }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByRole('button', { name: 'Send back to BA' })).toBeEnabled();
+  });
+
+  it('names the file when a save is rejected', async () => {
+    backend({
+      get_ticket: () => rec(),
+      answer_question: () => { throw new Error('EACCES: permission denied'); },
+    });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await userEvent.type(await screen.findByLabelText('Answer Q-1'), 'Three.');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('.foreman/FM-003/requirements.md');
+  });
+
+  it('closes from the close button', async () => {
+    backend({ get_ticket: () => rec() });
+    const onClose = vi.fn();
+    render(<TicketModal id="FM-003" onClose={onClose} onChanged={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Close ticket' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+});
