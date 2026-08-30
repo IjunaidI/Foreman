@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { STAGES, gateAfter } from './stages';
 import { StageColumn } from './StageColumn';
 import { GateThreshold } from './GateThreshold';
 import { Masthead } from './Masthead';
+import { TicketModal } from './TicketModal';
 import type { ForemanHost } from '../host';
 import type { TicketRecord } from '../store/ticketSchema';
 import '../styles/board.css';
@@ -26,6 +28,10 @@ export function BoardPanel({
   error: string | null;
   onRetry: () => void;
 }) {
+  // The board holds only which ticket is open. The ticket's own contents are
+  // read from the store by the modal, so there is still no local copy anywhere.
+  const [openId, setOpenId] = useState<string | null>(null);
+
   return (
     <div className="foreman-root">
       <Masthead
@@ -49,7 +55,7 @@ export function BoardPanel({
           const gate = gateAfter(stage.id);
           return (
             <div key={stage.id} style={{ display: 'contents' }}>
-              <StageColumn stage={stage} tickets={inStage} onOpen={() => {}} />
+              <StageColumn stage={stage} tickets={inStage} onOpen={setOpenId} />
               {gate ? (
                 <GateThreshold gate={gate} count={inStage.filter(isHeld).length} />
               ) : null}
@@ -57,6 +63,16 @@ export function BoardPanel({
           );
         })}
       </div>
+
+      {openId ? (
+        <TicketModal
+          id={openId}
+          onClose={() => setOpenId(null)}
+          /* onRetry is the board's reload; a gate decision has to be visible on
+             the card as soon as it is recorded. */
+          onChanged={onRetry}
+        />
+      ) : null}
     </div>
   );
 }

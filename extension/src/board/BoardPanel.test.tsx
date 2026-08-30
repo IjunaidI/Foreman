@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BoardPanel } from './BoardPanel';
+import { setForemanServices } from './foremanClient';
 import type { ForemanHost } from '../host';
 import type { TicketRecord } from '../store/ticketSchema';
 
@@ -54,5 +55,32 @@ describe('BoardPanel', () => {
   it('scopes everything under foreman-root so no host chrome is touched', () => {
     const { container } = render(<BoardPanel host={host} tickets={[]} error={null} onRetry={() => {}} />);
     expect(container.firstElementChild).toHaveClass('foreman-root');
+  });
+
+  it('opens the clicked ticket in a modal', async () => {
+    setForemanServices({
+      ai: { callBackendTool: async () => rec({ title: 'Add session export' }) },
+    });
+    render(<BoardPanel host={host} tickets={[rec()]} error={null} onRetry={() => {}} />);
+    await userEvent.click(screen.getByTestId('ticket-FM-001'));
+    expect(await screen.findByRole('dialog')).toHaveAccessibleName('Add session export');
+    setForemanServices(null);
+  });
+
+  it('shows no modal until a ticket is clicked', () => {
+    render(<BoardPanel host={host} tickets={[rec()]} error={null} onRetry={() => {}} />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('closes the modal and returns focus to the card', async () => {
+    setForemanServices({ ai: { callBackendTool: async () => rec() } });
+    render(<BoardPanel host={host} tickets={[rec()]} error={null} onRetry={() => {}} />);
+    const card = screen.getByTestId('ticket-FM-001');
+    await userEvent.click(card);
+    await screen.findByRole('dialog');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(card).toHaveFocus();
+    setForemanServices(null);
   });
 });
