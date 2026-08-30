@@ -260,7 +260,10 @@
   font-family: var(--fm-font-data);
   font-size: var(--fm-size-chip);
   color: var(--nim-error);
-  word-break: break-all;
+  /* `anywhere` keeps long paths inside the card without breaking prose
+     mid-word the way `break-all` does. */
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 /* An unattended pass is legible as such: lighter, and annotated. */

@@ -2,7 +2,7 @@
 
 **Updated:** 2026-08-29
 **Branch:** `feat/foreman-shell-and-brand`
-**Phase:** Plan 1 complete; design approved for plans 2 and 3, spec awaiting review
+**Phase:** Plans 1 and 2 complete. Next is Plan 3, the ticket modal.
 
 ## Where the project stands
 
@@ -10,16 +10,18 @@ Architecture is settled and audited. Foreman is a private Nimbalyst extension,
 not a fork. The decision rests on a real audit of nimbalyst/nimbalyst @ v0.33.1,
 recorded as amendments A1–A9 in `docs/spec/foreman-rev2.md`.
 
-Plan 1 is done. Foreman loads as a real extension in Nimbalyst, owns its content
-area, and reads as its own product. Next is Plan 2: the memory MCP backend module
-and typed handoff artifacts, which the pipeline depends on.
+Plans 1 and 2 are done. Foreman loads as a real extension, owns its content area,
+and now renders tickets read from `.foreman/` on disk through its own backend
+module. Auto-advance works: a ticket whose BA output asserts completeness with no
+open questions moves to Dev on its own and is stamped `PASS auto`, visibly
+distinct from a pass you granted. Next is Plan 3, the ticket modal.
 
 ## Plans
 
 | # | Plan | State |
 |---|---|---|
 | 1 | Shell and brand layer | **complete** |
-| 2 | The store: backend module, `.foreman/`, tool contract, gate decision | **planned**, not started |
+| 2 | The store: backend module, `.foreman/`, tool contract, gate decision | **complete** |
 | 3 | The gate: ticket modal, answers, recall, intake | designed, not started |
 | 4 | The three roles (BA / Engineer / QA) as native subagents | not started |
 | 5 | Session spawning, worktree per ticket | not started |
@@ -79,12 +81,28 @@ Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
 - ~~Symlink vs rsync~~ **Answered: the symlink works.** npm workspaces picks it up as `node_modules/@foreman/extension -> packages/extensions/foreman`. No sync loop needed.
 - Whether escalation to a standalone app on the vendored runtime is ever needed. Deferred until the chrome ceiling actually binds.
 
+## Verified live (Plan 2)
+
+- Backend module starts in its utility process and registers all eight tools.
+- The board renders tickets read from `.foreman/` — a file written while the app
+  was open appears on reload, proving the board is a projection, not a copy.
+- Auto-advance: a ticket with `completeness: complete` and no open questions
+  advances to Dev with a `PASS auto` stamp; one with no `requirements.md` holds
+  at BA and raises the design gate count.
+- A malformed ticket renders with its file path and parse error and is never
+  dropped; a store that is down shows a banner with a working Retry, not an
+  empty board.
+
 ## Environment gotchas found the hard way
 
 - **`ELECTRON_RUN_AS_NODE=1`** is set in VS Code integrated terminals. It makes the Electron binary run as plain Node, so the app crashes at startup with `Cannot read properties of undefined (reading 'on')` on `electron.app`. Launch with `env -u ELECTRON_RUN_AS_NODE npx electron-vite dev`.
 - **`@nimbalyst/extension-sdk` must be linked into this repo**, not just present in the Nimbalyst workspace. The build runs from Foreman's real path, so Node resolves up Foreman's tree and never reaches Nimbalyst's `node_modules`. Fixed with `npm i -D file:../nimbalyst/packages/extension-sdk`.
 - **The SDK needs building before first use**: `npm run build --workspace=@nimbalyst/extension-sdk`.
 - **Use fontsource `latin-*` entrypoints.** The unscoped ones inline every subset as base64 and push the built CSS from 275kB to 581kB.
+- **`enablement.default` must be `"disabled"`.** It is the only value the SDK supports (`permissions.ts:82`); `"enabled"` silently stops the backend module from starting.
+- **Two React copies break the tests.** `extension/` has its own `node_modules` as an npm workspace of the Nimbalyst checkout. `vitest.config.ts` aliases and dedupes `react`/`react-dom` to the root copy; without it every hook test fails with "Invalid hook call".
+- **The root `tsconfig.json` needs `"node"` in `types`.** `["vitest/globals"]` alone excludes Node types, so `node:fs/promises` fails to resolve. The extension's own tsconfig excludes test files — it is for the build only.
+- **Never restart Electron while the old instance is shutting down.** The single-instance lock makes the new process exit immediately with an empty renderer. Wait for the process to disappear first.
 
 ## Notes
 

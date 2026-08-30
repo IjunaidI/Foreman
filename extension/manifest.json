@@ -63,7 +63,7 @@
           "mcp-server-register"
         ],
         "enablement": {
-          "default": "enabled",
+          "default": "disabled",
           "promptOn": "firstUse",
           "purpose": "Read and write Foreman tickets in this project's .foreman directory, and expose them to the BA, Engineer, and QA agents."
         }
