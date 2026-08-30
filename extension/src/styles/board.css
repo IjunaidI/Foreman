@@ -347,3 +347,89 @@
   color: var(--nim-text-disabled);
   border-color: var(--nim-border);
 }
+
+.foreman-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font-family: var(--fm-font-body);
+  font-size: 0.8125rem;
+  color: var(--nim-text);
+  background: var(--nim-bg);
+  border: var(--fm-rule);
+  border-radius: var(--fm-radius);
+}
+
+.foreman-input:focus-visible {
+  outline: none;
+  border-color: var(--nim-border-focus);
+}
+
+.foreman-input:disabled {
+  color: var(--nim-text-disabled);
+}
+
+.foreman-criterion {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  gap: var(--fm-gap-tight);
+  padding: var(--fm-gap-hair) 0;
+  font-size: 0.8125rem;
+}
+
+.foreman-criterion__id,
+.foreman-criterion__mark {
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+}
+
+.foreman-criterion__id { color: var(--nim-text-faint); }
+.foreman-criterion__mark { color: var(--nim-text-muted); }
+.foreman-criterion[data-status='verified'] .foreman-criterion__mark { color: var(--nim-success); }
+.foreman-criterion[data-status='failed'] .foreman-criterion__mark { color: var(--nim-error); }
+.foreman-criterion[data-status='not_verified'] .foreman-criterion__mark { color: var(--nim-warning); }
+
+.foreman-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-hair);
+  padding: var(--fm-gap-tight) 0;
+  border-top: var(--fm-rule);
+}
+
+.foreman-question__meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--fm-gap-tight);
+}
+
+.foreman-question__id,
+.foreman-question__stamp {
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-text-faint);
+}
+
+.foreman-question__text {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.foreman-question__answer-text {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--nim-text-muted);
+}
+
+.foreman-question__form {
+  display: flex;
+  gap: var(--fm-gap-tight);
+  margin-top: var(--fm-gap-hair);
+}
+
+/* An unanswered question is the thing holding the ticket — mark it as such. */
+.foreman-question[data-answered='false'] {
+  border-left: 3px solid var(--nim-warning);
+  padding-left: var(--fm-gap-tight);
+}
