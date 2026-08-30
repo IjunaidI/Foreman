@@ -582,3 +582,34 @@
   font-size: 0.85em;
   letter-spacing: 0;
 }
+
+.foreman-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-tight);
+}
+
+.foreman-form__label {
+  font-family: var(--fm-font-display);
+  font-size: var(--fm-size-stage);
+  font-weight: 600;
+  letter-spacing: var(--fm-track-wide);
+  text-transform: uppercase;
+  color: var(--nim-text-muted);
+}
+
+.foreman-form__area {
+  flex: none;
+  resize: vertical;
+  font-family: var(--fm-font-body);
+  line-height: 1.45;
+}
+
+/* The tally holds the right edge, so the action sits after it, not instead. */
+.foreman-masthead .foreman-button {
+  margin-left: var(--fm-gap-tight);
+}
+
+.foreman-masthead__tally {
+  margin-left: auto;
+}

@@ -4,6 +4,7 @@ import { StageColumn } from './StageColumn';
 import { GateThreshold } from './GateThreshold';
 import { Masthead } from './Masthead';
 import { TicketModal } from './TicketModal';
+import { IntakeDialog } from './IntakeDialog';
 import type { ForemanHost } from '../host';
 import type { TicketRecord } from '../store/ticketSchema';
 import '../styles/board.css';
@@ -31,6 +32,7 @@ export function BoardPanel({
   // The board holds only which ticket is open. The ticket's own contents are
   // read from the store by the modal, so there is still no local copy anywhere.
   const [openId, setOpenId] = useState<string | null>(null);
+  const [intakeOpen, setIntakeOpen] = useState(false);
 
   return (
     <div className="foreman-root">
@@ -38,6 +40,7 @@ export function BoardPanel({
         workspaceName={host.workspacePath.split('/').filter(Boolean).pop() ?? 'Project'}
         open={tickets.length}
         blocked={tickets.filter(isHeld).length}
+        onNewTicket={() => setIntakeOpen(true)}
       />
 
       {error ? (
@@ -72,6 +75,10 @@ export function BoardPanel({
              the card as soon as it is recorded. */
           onChanged={onRetry}
         />
+      ) : null}
+
+      {intakeOpen ? (
+        <IntakeDialog onClose={() => setIntakeOpen(false)} onCreated={onRetry} />
       ) : null}
     </div>
   );
