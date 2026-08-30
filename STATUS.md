@@ -249,14 +249,29 @@ Two are graphify's, added by its installer and merged cleanly with ours:
 `Read|Glob`. Both inject guidance rather than blocking, and `graphify` resolves
 on PATH in a hook shell via `~/.zshrc:10`.
 
+Graphify **also installs git hooks** — `.git/hooks/post-commit` and
+`post-checkout` — which rebuild the graph in the background after every commit
+and checkout (log: `~/.cache/graphify-rebuild.log`). So the graph stays current
+on its own; `graphify update .` is rarely needed by hand. These are git hooks,
+not Claude Code hooks — do not confuse a rebuild message in Bash output for
+evidence that the Claude Code hooks are loaded.
+
+The rebuild log occasionally reports that community names drifted
+("renamed N community(ies) by their hub"). Refresh them with
+`graphify label . --backend=claude-cli --max-concurrency=1` — the backend flag
+is required, see CLAUDE.md.
+
 **`guard-foreman-store.sh` matches Edit and Write only.** A Bash heredoc into
 `.foreman/` still gets through. It is half the enforcement; the other half is the
 subagent tool allowlists in the roles plan. Do not mistake it for a complete
 boundary.
 
-**Hooks need `/hooks` or a restart to load** if `.claude/` did not exist when the
-session began. Verified the hard way: a Write to `.foreman/` went through
-unblocked in the session that created them.
+**The Claude Code hooks are still NOT loaded.** Re-verified 2026-08-31: a Write
+to `.foreman/` went through unblocked. `.claude/` did not exist when this session
+started, so the settings watcher never picked it up, and neither creating the
+files nor a later graphify install changed that. **Open `/hooks` once, or start a
+fresh session, to activate them.** All five are pipe-tested and schema-valid;
+they are simply not loaded yet.
 
 ## Housekeeping
 
