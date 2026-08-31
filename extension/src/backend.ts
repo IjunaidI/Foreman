@@ -14,8 +14,11 @@
 import {
   listTickets, readTicket, createTicket, writeRequirements,
   answerQuestion, setDesignGate, recallTicket, askQuestion,
+  writeImplNotes, writeTestReport,
 } from './store/ticketStore';
-import type { Criterion, Question, Assumption } from './store/ticketSchema';
+import type {
+  Criterion, Question, Assumption, CriterionResult,
+} from './store/ticketSchema';
 import type { GateVerdict } from './board/types';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -49,6 +52,8 @@ export const TOOL_DESCRIPTORS = [
   { name: 'create_ticket', description: 'Create a ticket at Intake.', inputSchema: obj({ title: str('Short title'), summary: str('What is being asked for') }, ['title']) },
   { name: 'write_requirements', description: 'Write acceptance criteria, assumptions, open questions, and whether the requirements are complete.', inputSchema: obj({ id: str('Ticket id'), completeness: str('complete | partial | blocked'), criteria: { type: 'array', description: 'Acceptance criteria' }, assumptions: { type: 'array', description: 'Decisions inferred without confirmation, each with text and basis' }, questions: { type: 'array', description: 'Open questions' }, reason: str('Required when completeness is blocked'), context: str('Background prose') }, ['id', 'completeness', 'criteria']) },
   { name: 'ask_question', description: 'Raise an open question on a ticket. Use only for a decision the repository cannot answer.', inputSchema: obj({ id: str('Ticket id'), text: str('The question') }, ['id', 'text']) },
+  { name: 'write_impl_notes', description: 'Record what was built and which acceptance criteria it covers.', inputSchema: obj({ id: str('Ticket id'), covers: { type: 'array', description: 'Criterion ids this change set satisfies, e.g. ["AC-1","AC-2"]' }, branch: str('Branch the work sits on'), notes: str('What was built, in prose') }, ['id', 'covers']) },
+  { name: 'write_test_report', description: 'Record per-criterion test results and the verdict gate that follows from them.', inputSchema: obj({ id: str('Ticket id'), verdict: str('PASS | CONCERNS | FAIL | NOT_VERIFIED'), results: { type: 'array', description: 'One entry per criterion: id, status (verified | failed | not_verified), evidence' }, command: str('The command a person can re-run'), notes: str('What was covered, in prose') }, ['id', 'verdict', 'results']) },
   { name: 'answer_question', description: 'Answer one open question on a ticket.', inputSchema: obj({ id: str('Ticket id'), question_id: str('Question id, e.g. Q-1'), answer: str('The answer') }, ['id', 'question_id', 'answer']) },
   { name: 'set_design_gate', description: 'Record a human decision on the design gate.', inputSchema: obj({ id: str('Ticket id'), verdict: str('PASS | CONCERNS | FAIL | WAIVED'), reason: str('Required for WAIVED') }, ['id', 'verdict']) },
   { name: 'recall_ticket', description: 'Send a ticket back to BA with a reason.', inputSchema: obj({ id: str('Ticket id'), reason: str('Why it is coming back') }, ['id', 'reason']) },
@@ -129,6 +134,39 @@ export async function activate(ctx: ActivateCtx) {
         if (!p?.id) throw new Error('id is required');
         if (!p.text?.trim()) throw new Error('text is required');
         return { question_id: await askQuestion(workspacePath, p.id, p.text) };
+      },
+
+      write_impl_notes: async (p: {
+        id?: string; covers?: string[]; branch?: string; notes?: string;
+      }) => {
+        if (!p?.id) throw new Error('id is required');
+        if (!Array.isArray(p.covers) || p.covers.length === 0) {
+          throw new Error('covers must name at least one criterion');
+        }
+        await writeImplNotes(workspacePath, p.id, {
+          covers: p.covers, branch: p.branch, notes: p.notes,
+        });
+        return { ok: true };
+      },
+
+      write_test_report: async (p: {
+        id?: string; verdict?: string; results?: CriterionResult[];
+        command?: string; notes?: string;
+      }) => {
+        if (!p?.id) throw new Error('id is required');
+        // WAIVED is absent on purpose. Waiving is a person's judgement, and an
+        // agent that could waive its own gate is the failure this prevents.
+        const allowed = ['PASS', 'CONCERNS', 'FAIL', 'NOT_VERIFIED'];
+        if (!p.verdict || !allowed.includes(p.verdict)) {
+          throw new Error(`verdict must be one of ${allowed.join(', ')}`);
+        }
+        await writeTestReport(workspacePath, p.id, {
+          verdict: p.verdict as GateVerdict,
+          results: p.results ?? [],
+          command: p.command,
+          notes: p.notes,
+        });
+        return { ok: true };
       },
 
       answer_question: async (p: { id?: string; question_id?: string; answer?: string }) => {

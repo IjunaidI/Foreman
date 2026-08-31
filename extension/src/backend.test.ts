@@ -66,3 +66,57 @@ describe('backend module', () => {
     await rm(root, { recursive: true, force: true });
   });
 });
+
+describe('write_impl_notes', () => {
+  it('requires an id', async () => {
+    const { root, mod } = await start();
+    await expect(mod.methods.write_impl_notes({ covers: ['AC-1'] }))
+      .rejects.toThrow(/id is required/);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('requires at least one covered criterion', async () => {
+    const { root, mod } = await start();
+    await expect(mod.methods.write_impl_notes({ id: 'FM-001', covers: [] }))
+      .rejects.toThrow(/covers/i);
+    await rm(root, { recursive: true, force: true });
+  });
+});
+
+describe('write_test_report', () => {
+  it('requires an id', async () => {
+    const { root, mod } = await start();
+    await expect(mod.methods.write_test_report({ verdict: 'PASS', results: [] }))
+      .rejects.toThrow(/id is required/);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('rejects a verdict outside the QA set', async () => {
+    const { root, mod } = await start();
+    await expect(mod.methods.write_test_report({ id: 'FM-001', verdict: 'LGTM', results: [] }))
+      .rejects.toThrow(/verdict must be/i);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  // The gate an agent must never be able to give itself.
+  it('rejects a waiver from an agent', async () => {
+    const { root, mod } = await start();
+    await expect(mod.methods.write_test_report({ id: 'FM-001', verdict: 'WAIVED', results: [] }))
+      .rejects.toThrow(/verdict must be/i);
+    await rm(root, { recursive: true, force: true });
+  });
+});
+
+describe('the registered tool set', () => {
+  it('registers the two role tools', () => {
+    const names = TOOL_DESCRIPTORS.map((t) => t.name);
+    expect(names).toContain('write_impl_notes');
+    expect(names).toContain('write_test_report');
+  });
+
+  it('still withholds exactly the four human decisions', () => {
+    expect([...WITHHELD_FROM_AGENTS]).toEqual([
+      'answer_question', 'set_design_gate', 'recall_ticket', 'advance_stage',
+    ]);
+  });
+});
