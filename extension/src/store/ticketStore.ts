@@ -4,7 +4,7 @@ import { parseFrontmatter, serializeFrontmatter, FrontmatterError } from './fron
 import { gateDecision } from './gateDecision';
 import type {
   TicketFile, RequirementsFile, TicketRecord, Criterion, Question, GateRecord,
-  Completeness,
+  Completeness, Assumption,
 } from './ticketSchema';
 import type { GateVerdict, StageId } from '../board/types';
 
@@ -21,6 +21,19 @@ async function writeAtomic(file: string, contents: string): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(tmp, contents, 'utf8');
   await rename(tmp, file);
+}
+
+/**
+ * Next id in an `AC-n` / `Q-n` / `A-n` sequence, taken from the highest number
+ * present rather than the array length — a deleted entry must never cause a new
+ * item to collide with a surviving one.
+ */
+function nextId(existing: Array<{ id?: string }>, prefix: string): string {
+  const highest = existing.reduce((max, item) => {
+    const m = /^[A-Za-z]+-(\d+)$/.exec(item?.id ?? '');
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 0);
+  return `${prefix}-${highest + 1}`;
 }
 
 async function exists(p: string): Promise<boolean> {
@@ -124,7 +137,12 @@ export async function createTicket(
  */
 function deriveStage(ticket: TicketFile): StageId {
   const design = ticket.gates.design;
-  if (!design) return ticket.stage === 'intake' ? 'ba' : ticket.stage;
+  // No design gate means the ticket has not passed it, wherever it currently
+  // sits. This used to return the current stage, which was unreachable while
+  // `recallTicket` (which sets the stage itself) was the only way to lose a gate
+  // after advancing. `askQuestion` makes it reachable: BA asking a question on
+  // an already-advanced ticket would otherwise leave it in Dev with no gate.
+  if (!design) return 'ba';
   const passed = design.verdict === 'PASS' || design.verdict === 'WAIVED';
   if (!passed) return 'ba';
   return ticket.stage === 'ba' || ticket.stage === 'intake' ? 'dev' : ticket.stage;
@@ -166,6 +184,8 @@ export async function writeRequirements(
     completeness: Completeness;
     criteria: Criterion[];
     questions?: Question[];
+    assumptions?: Assumption[];
+    reason?: string;
     context?: string;
   }
 ): Promise<void> {
@@ -184,12 +204,24 @@ export async function writeRequirements(
     }
   }
 
-  const data = {
+  // Omitting `assumptions` preserves what is on disk. A BA re-run that only
+  // revises criteria must not erase the record of what it previously inferred —
+  // that record is the entire post-hoc review surface for an unattended advance.
+  const merged: Assumption[] =
+    input.assumptions ?? (existing.assumptions as Assumption[] | undefined) ?? [];
+  const assumptions = merged.map((a, i) =>
+    a?.id ? a : { ...a, id: nextId(merged.slice(0, i), 'A') }
+  );
+
+  const data: Record<string, unknown> = {
     ...existing,
     completeness: input.completeness,
     criteria: input.criteria,
     questions: input.questions ?? (existing.questions as Question[] | undefined) ?? [],
+    assumptions,
   };
+  if (input.reason?.trim()) data.reason = input.reason.trim();
+
   const nextBody = input.context !== undefined ? `\n## Context\n\n${input.context}\n` : body;
 
   await writeAtomic(file, serializeFrontmatter(data, nextBody));
@@ -256,4 +288,47 @@ export async function recallTicket(root: string, id: string, reason: string): Pr
     parsed.data.completeness = 'partial';
     await writeAtomic(reqPath, serializeFrontmatter(parsed.data, parsed.body));
   }
+}
+
+/**
+ * BA raising an open question.
+ *
+ * Unlike `answerQuestion` this creates requirements.md if it is absent, because
+ * a question is a legitimate first output: a ticket whose intent is unclear
+ * should stop before criteria get invented for it.
+ */
+export async function askQuestion(
+  root: string,
+  id: string,
+  text: string,
+  askedBy = 'ba'
+): Promise<string> {
+  if (!text.trim()) throw new Error('A question needs text.');
+  const file = path.join(ticketDir(root, id), REQUIREMENTS);
+
+  let data: RequirementsFile;
+  let body = '';
+  if (await exists(file)) {
+    const parsed = parseFrontmatter<RequirementsFile>(await readFile(file, 'utf8'));
+    data = parsed.data;
+    body = parsed.body;
+  } else {
+    data = { completeness: 'partial', criteria: [], questions: [], assumptions: [] };
+  }
+
+  const questions = Array.isArray(data.questions) ? data.questions : [];
+  const questionId = nextId(questions, 'Q');
+  questions.push({
+    id: questionId,
+    asked_by: askedBy,
+    asked_at: now(),
+    text: text.trim(),
+    answer: null,
+    answered_at: null,
+  });
+  data.questions = questions;
+
+  await writeAtomic(file, serializeFrontmatter(data, body));
+  await reconcileGate(root, id);
+  return questionId;
 }

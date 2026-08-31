@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   listTickets, readTicket, createTicket, writeRequirements,
-  answerQuestion, setDesignGate, recallTicket,
+  answerQuestion, setDesignGate, recallTicket, askQuestion,
 } from './ticketStore';
+import type { Assumption } from './ticketSchema';
 
 let root: string;
 
@@ -177,5 +178,87 @@ describe('write safety', () => {
     await setDesignGate(root, id, 'PASS');
     const entries = await readdir(path.join(root, '.foreman', id));
     expect(entries.filter((e) => e.includes('.tmp'))).toEqual([]);
+  });
+});
+
+describe('assumptions and askQuestion', () => {
+  it('preserves recorded assumptions when a later write does not mention them', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await writeRequirements(root, id, {
+      completeness: 'partial',
+      criteria: [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' }],
+      assumptions: [{ id: 'A-1', text: 'UTF-8', basis: 'every writer in src/store' }],
+    });
+    // A re-run that only revises criteria must not erase the audit trail.
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'exports a .md file', status: 'not_verified' }],
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.assumptions).toHaveLength(1);
+    expect(rec.requirements?.assumptions[0].basis).toBe('every writer in src/store');
+  });
+
+  it('fills in a missing assumption id rather than rendering a blank one', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' }],
+      assumptions: [{ text: 'UTF-8', basis: 'convention' } as unknown as Assumption],
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.assumptions[0].id).toBe('A-1');
+  });
+
+  it('advances a ticket whose requirements carry assumptions but no questions', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' }],
+      assumptions: [{ id: 'A-1', text: 'UTF-8', basis: 'convention' }],
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.stage).toBe('dev');
+    expect(rec.ticket.gates.design?.by).toBe('auto');
+  });
+
+  it('asks a question, which holds the ticket at BA', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' }],
+    });
+    const qid = await askQuestion(root, id, 'One file per session or per day?');
+    expect(qid).toBe('Q-1');
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.questions[0].answer).toBeNull();
+    expect(rec.requirements?.questions[0].asked_by).toBe('ba');
+    expect(rec.ticket.stage).toBe('ba');
+  });
+
+  it('numbers a second question from the highest existing id, not the array length', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await writeRequirements(root, id, {
+      completeness: 'partial',
+      criteria: [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' }],
+      questions: [{
+        id: 'Q-7', asked_by: 'ba', asked_at: '', text: 'earlier',
+        answer: 'yes', answered_at: '',
+      }],
+    });
+    expect(await askQuestion(root, id, 'another')).toBe('Q-8');
+  });
+
+  it('creates requirements when BA asks before writing any', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await askQuestion(root, id, 'What is this for?');
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.questions).toHaveLength(1);
+    expect(rec.ticket.stage).toBe('ba');
+  });
+
+  it('refuses an empty question', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await expect(askQuestion(root, id, '   ')).rejects.toThrow(/text/i);
   });
 });

@@ -13,9 +13,9 @@
  */
 import {
   listTickets, readTicket, createTicket, writeRequirements,
-  answerQuestion, setDesignGate, recallTicket,
+  answerQuestion, setDesignGate, recallTicket, askQuestion,
 } from './store/ticketStore';
-import type { Criterion, Question } from './store/ticketSchema';
+import type { Criterion, Question, Assumption } from './store/ticketSchema';
 import type { GateVerdict } from './board/types';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -47,7 +47,8 @@ export const TOOL_DESCRIPTORS = [
   { name: 'list_tickets', description: 'List every Foreman ticket with its gate state.', inputSchema: obj({}) },
   { name: 'get_ticket', description: 'Read one ticket: summary, criteria, questions, gates.', inputSchema: obj({ id: str('Ticket id, e.g. FM-003') }, ['id']) },
   { name: 'create_ticket', description: 'Create a ticket at Intake.', inputSchema: obj({ title: str('Short title'), summary: str('What is being asked for') }, ['title']) },
-  { name: 'write_requirements', description: 'Write acceptance criteria, open questions, and whether the requirements are complete.', inputSchema: obj({ id: str('Ticket id'), completeness: str('complete | needs_input'), criteria: { type: 'array', description: 'Acceptance criteria' }, questions: { type: 'array', description: 'Open questions' }, context: str('Background prose') }, ['id', 'completeness', 'criteria']) },
+  { name: 'write_requirements', description: 'Write acceptance criteria, assumptions, open questions, and whether the requirements are complete.', inputSchema: obj({ id: str('Ticket id'), completeness: str('complete | partial | blocked'), criteria: { type: 'array', description: 'Acceptance criteria' }, assumptions: { type: 'array', description: 'Decisions inferred without confirmation, each with text and basis' }, questions: { type: 'array', description: 'Open questions' }, reason: str('Required when completeness is blocked'), context: str('Background prose') }, ['id', 'completeness', 'criteria']) },
+  { name: 'ask_question', description: 'Raise an open question on a ticket. Use only for a decision the repository cannot answer.', inputSchema: obj({ id: str('Ticket id'), text: str('The question') }, ['id', 'text']) },
   { name: 'answer_question', description: 'Answer one open question on a ticket.', inputSchema: obj({ id: str('Ticket id'), question_id: str('Question id, e.g. Q-1'), answer: str('The answer') }, ['id', 'question_id', 'answer']) },
   { name: 'set_design_gate', description: 'Record a human decision on the design gate.', inputSchema: obj({ id: str('Ticket id'), verdict: str('PASS | CONCERNS | FAIL | WAIVED'), reason: str('Required for WAIVED') }, ['id', 'verdict']) },
   { name: 'recall_ticket', description: 'Send a ticket back to BA with a reason.', inputSchema: obj({ id: str('Ticket id'), reason: str('Why it is coming back') }, ['id', 'reason']) },
@@ -98,7 +99,9 @@ export async function activate(ctx: ActivateCtx) {
         id?: string;
         completeness?: string;
         criteria?: Criterion[];
+        assumptions?: Assumption[];
         questions?: Question[];
+        reason?: string;
         context?: string;
       }) => {
         if (!p?.id) throw new Error('id is required');
@@ -108,13 +111,24 @@ export async function activate(ctx: ActivateCtx) {
         if (raw !== 'complete' && raw !== 'partial' && raw !== 'blocked') {
           throw new Error("completeness must be 'complete', 'partial' or 'blocked'");
         }
+        if (raw === 'blocked' && !p.reason?.trim()) {
+          throw new Error('A blocked ticket needs a reason.');
+        }
         await writeRequirements(workspacePath, p.id, {
           completeness: raw,
           criteria: p.criteria ?? [],
+          assumptions: p.assumptions,
           questions: p.questions,
+          reason: p.reason,
           context: p.context,
         });
         return { ok: true };
+      },
+
+      ask_question: async (p: { id?: string; text?: string }) => {
+        if (!p?.id) throw new Error('id is required');
+        if (!p.text?.trim()) throw new Error('text is required');
+        return { question_id: await askQuestion(workspacePath, p.id, p.text) };
       },
 
       answer_question: async (p: { id?: string; question_id?: string; answer?: string }) => {

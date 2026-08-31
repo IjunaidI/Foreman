@@ -15,8 +15,6 @@ export const BA_MCP_TOOLS = [
   `${SERVER}_list_tickets`,
   `${SERVER}_get_ticket`,
   `${SERVER}_write_requirements`,
-  // Added by Task 3 of the BA plan; the only name here predicted rather than
-  // observed, because the tool did not exist when the probe ran. Task 3 confirms it.
   `${SERVER}_ask_question`,
 ] as const;
 

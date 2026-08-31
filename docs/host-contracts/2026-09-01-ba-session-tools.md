@@ -49,12 +49,12 @@ mcp__nimbalyst-foreman__foreman_write_requirements
 
 The hyphen in the server name is preserved in the tool name.
 
-### The one prediction
+### `ask_question`, confirmed after it was built
 
-`ask_question` did not exist when this was recorded — Task 3 of the plan adds it.
-By the same mechanical rule its name will be
-`mcp__nimbalyst-foreman__foreman_ask_question`. **This is the only unobserved
-value in this document.** Task 3 re-runs the probe and confirms it.
+`ask_question` did not exist at the first probe. After Task 3 added it, the
+endpoint was re-queried and returned `foreman_ask_question`, making the full
+name `mcp__nimbalyst-foreman__foreman_ask_question` — as the rule predicted.
+Every name in this document is now observed.
 
 ## `${CLAUDE_PLUGIN_ROOT}`
 
