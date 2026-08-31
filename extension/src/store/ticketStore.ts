@@ -2,11 +2,12 @@ import { readFile, writeFile, rename, mkdir, readdir, access } from 'node:fs/pro
 import path from 'node:path';
 import { parseFrontmatter, serializeFrontmatter, FrontmatterError } from './frontmatter';
 import { gateDecision } from './gateDecision';
+import { deriveStage } from './stageDecision';
 import type {
   TicketFile, RequirementsFile, TicketRecord, Criterion, Question, GateRecord,
   Completeness, Assumption,
 } from './ticketSchema';
-import type { GateVerdict, StageId } from '../board/types';
+import type { GateVerdict } from '../board/types';
 
 const DIR = '.foreman';
 const TICKET = 'ticket.md';
@@ -133,23 +134,6 @@ export async function createTicket(
   return id;
 }
 
-/**
- * Recompute stage from gate state. Stage is derived, never commanded, so this is
- * the only place a ticket moves.
- */
-function deriveStage(ticket: TicketFile): StageId {
-  const design = ticket.gates.design;
-  // No design gate means the ticket has not passed it, wherever it currently
-  // sits. This used to return the current stage, which was unreachable while
-  // `recallTicket` (which sets the stage itself) was the only way to lose a gate
-  // after advancing. `askQuestion` makes it reachable: BA asking a question on
-  // an already-advanced ticket would otherwise leave it in Dev with no gate.
-  if (!design) return 'ba';
-  const passed = design.verdict === 'PASS' || design.verdict === 'WAIVED';
-  if (!passed) return 'ba';
-  return ticket.stage === 'ba' || ticket.stage === 'intake' ? 'dev' : ticket.stage;
-}
-
 /** Apply the gate decision after any write that could change it. */
 async function reconcileGate(root: string, id: string): Promise<void> {
   const dir = ticketDir(root, id);
@@ -175,7 +159,11 @@ async function reconcileGate(root: string, id: string): Promise<void> {
   } else {
     delete ticket.gates.design;
   }
-  ticket.stage = deriveStage(ticket);
+  ticket.stage = deriveStage({
+    design: ticket.gates.design,
+    verdict: ticket.gates.verdict,
+    implemented: false,
+  });
   await writeTicketFile(root, id, ticket, body);
 }
 
@@ -266,7 +254,11 @@ export async function setDesignGate(
   const record: GateRecord = { verdict, at: now(), by: 'human' };
   if (reason?.trim()) record.reason = reason.trim();
   ticket.gates.design = record;
-  ticket.stage = deriveStage(ticket);
+  ticket.stage = deriveStage({
+    design: ticket.gates.design,
+    verdict: ticket.gates.verdict,
+    implemented: false,
+  });
 
   await writeTicketFile(root, id, ticket, body);
 }
