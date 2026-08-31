@@ -38,6 +38,19 @@ export interface ForemanServices {
       args?: Record<string, unknown>,
       workspacePath?: string
     ): Promise<unknown>;
+    /**
+     * Creates a session and resolves only when it finishes. Signature copied
+     * verbatim from `ExtensionAIService` in
+     * `packages/extension-sdk/src/types/extension.ts` — note that `provider`
+     * accepts `'claude'`, which is the metered Anthropic API. Foreman always
+     * passes `'claude-code'`, the CLI on the subscription.
+     */
+    sendPrompt?(options: {
+      prompt: string;
+      sessionName?: string;
+      provider?: 'claude-code' | 'claude' | 'openai' | 'openai-codex';
+      model?: string;
+    }): Promise<{ sessionId: string; response: string }>;
   };
 }
 

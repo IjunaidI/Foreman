@@ -17,6 +17,11 @@ export function setForemanServices(next: ForemanServices | null): void {
   services = next;
 }
 
+/** The single handle on the host, shared with agentSession so there is one source. */
+export function getForemanServices(): ForemanServices | null {
+  return services;
+}
+
 async function call<T>(tool: string, args: Record<string, unknown> = {}): Promise<T> {
   const ai = services?.ai;
   if (!ai?.callBackendTool) throw new ForemanBackendUnavailable();
