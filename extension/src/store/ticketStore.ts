@@ -3,15 +3,19 @@ import path from 'node:path';
 import { parseFrontmatter, serializeFrontmatter, FrontmatterError } from './frontmatter';
 import { gateDecision } from './gateDecision';
 import { deriveStage } from './stageDecision';
+import { criterionHash } from './hash';
+import { verdictFromResults, worseOf } from './verdictDecision';
 import type {
   TicketFile, RequirementsFile, TicketRecord, Criterion, Question, GateRecord,
-  Completeness, Assumption,
+  Completeness, Assumption, ImplNotesFile, TestReportFile, CriterionResult,
 } from './ticketSchema';
 import type { GateVerdict } from '../board/types';
 
 const DIR = '.foreman';
 const TICKET = 'ticket.md';
 const REQUIREMENTS = 'requirements.md';
+const IMPL_NOTES = 'impl-notes.md';
+const TEST_REPORT = 'test-report.md';
 
 const ticketDir = (root: string, id: string) => path.join(root, DIR, id);
 const now = () => new Date().toISOString();
@@ -44,6 +48,29 @@ async function exists(p: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Parse one role file, or `null` when it is absent. A parse failure comes back
+ * as `'unparseable'` so the caller can decide whether to surface it or hold —
+ * the same three-way shape `reconcile` already uses for requirements.
+ */
+async function readRoleFile<T>(dir: string, name: string): Promise<T | null | 'unparseable'> {
+  const file = path.join(dir, name);
+  if (!(await exists(file))) return null;
+  try {
+    return parseFrontmatter<T>(await readFile(file, 'utf8')).data;
+  } catch (err) {
+    if (err instanceof FrontmatterError) return 'unparseable';
+    throw err;
+  }
+}
+
+/** Whether impl-notes.md exists and names at least one criterion. */
+async function isImplemented(dir: string): Promise<boolean> {
+  const notes = await readRoleFile<ImplNotesFile>(dir, IMPL_NOTES);
+  return notes !== null && notes !== 'unparseable'
+    && Array.isArray(notes.covers) && notes.covers.length > 0;
 }
 
 async function writeTicketFile(root: string, id: string, data: TicketFile, body: string): Promise<void> {
@@ -94,7 +121,23 @@ export async function readTicket(root: string, id: string): Promise<TicketRecord
     }
   }
 
-  return { ticket, summary, requirements, implNotes: null, testReport: null };
+  const implNotes = await readRoleFile<ImplNotesFile>(dir, IMPL_NOTES);
+  if (implNotes === 'unparseable') {
+    return {
+      ticket, summary, requirements, implNotes: null, testReport: null,
+      malformed: { file: path.join(DIR, id, IMPL_NOTES), reason: 'Could not be read.' },
+    };
+  }
+
+  const testReport = await readRoleFile<TestReportFile>(dir, TEST_REPORT);
+  if (testReport === 'unparseable') {
+    return {
+      ticket, summary, requirements, implNotes, testReport: null,
+      malformed: { file: path.join(DIR, id, TEST_REPORT), reason: 'Could not be read.' },
+    };
+  }
+
+  return { ticket, summary, requirements, implNotes, testReport };
 }
 
 export async function listTickets(root: string): Promise<TicketRecord[]> {
@@ -135,7 +178,7 @@ export async function createTicket(
 }
 
 /** Apply the gate decision after any write that could change it. */
-async function reconcileGate(root: string, id: string): Promise<void> {
+async function reconcile(root: string, id: string): Promise<void> {
   const dir = ticketDir(root, id);
   const raw = await readFile(path.join(dir, TICKET), 'utf8');
   const { data: ticket, body } = parseFrontmatter<TicketFile>(raw);
@@ -162,7 +205,7 @@ async function reconcileGate(root: string, id: string): Promise<void> {
   ticket.stage = deriveStage({
     design: ticket.gates.design,
     verdict: ticket.gates.verdict,
-    implemented: false,
+    implemented: await isImplemented(dir),
   });
   await writeTicketFile(root, id, ticket, body);
 }
@@ -215,7 +258,7 @@ export async function writeRequirements(
   const nextBody = input.context !== undefined ? `\n## Context\n\n${input.context}\n` : body;
 
   await writeAtomic(file, serializeFrontmatter(data, nextBody));
-  await reconcileGate(root, id);
+  await reconcile(root, id);
 }
 
 export async function answerQuestion(
@@ -234,7 +277,7 @@ export async function answerQuestion(
   question.answered_at = now();
 
   await writeAtomic(file, serializeFrontmatter(data, body));
-  await reconcileGate(root, id);
+  await reconcile(root, id);
 }
 
 export async function setDesignGate(
@@ -257,7 +300,7 @@ export async function setDesignGate(
   ticket.stage = deriveStage({
     design: ticket.gates.design,
     verdict: ticket.gates.verdict,
-    implemented: false,
+    implemented: await isImplemented(dir),
   });
 
   await writeTicketFile(root, id, ticket, body);
@@ -271,6 +314,9 @@ export async function recallTicket(root: string, id: string, reason: string): Pr
     await readFile(path.join(dir, TICKET), 'utf8')
   );
   delete ticket.gates.design;
+  // A recalled ticket has no valid QA verdict either: the criteria it was
+  // tested against are the ones being revised.
+  delete ticket.gates.verdict;
   ticket.stage = 'ba';
   ticket.recall_reason = reason.trim();
   await writeTicketFile(root, id, ticket, body);
@@ -323,6 +369,140 @@ export async function askQuestion(
   data.questions = questions;
 
   await writeAtomic(file, serializeFrontmatter(data, body));
-  await reconcileGate(root, id);
+  await reconcile(root, id);
   return questionId;
+}
+
+/**
+ * Engineer's record of what it built.
+ *
+ * `covers` is validated against the criteria on disk rather than trusted. An
+ * Engineer that claims a criterion nobody wrote has either misread the ticket
+ * or invented the requirement, and both are worth stopping at the write.
+ */
+export async function writeImplNotes(
+  root: string,
+  id: string,
+  input: { covers: string[]; branch?: string; notes?: string }
+): Promise<void> {
+  if (!Array.isArray(input.covers) || input.covers.length === 0) {
+    throw new Error('Implementation notes must name the criteria they cover.');
+  }
+
+  const dir = ticketDir(root, id);
+  const { data: ticket, body } = parseFrontmatter<TicketFile>(
+    await readFile(path.join(dir, TICKET), 'utf8')
+  );
+
+  const design = ticket.gates.design;
+  if (!design || (design.verdict !== 'PASS' && design.verdict !== 'WAIVED')) {
+    throw new Error(`Ticket ${id} has not passed the design gate.`);
+  }
+
+  const requirements = await readRoleFile<RequirementsFile>(dir, REQUIREMENTS);
+  const known = new Set(
+    requirements && requirements !== 'unparseable'
+      ? (requirements.criteria ?? []).map((c) => c.id)
+      : []
+  );
+  const unknown = input.covers.filter((c) => !known.has(c));
+  if (unknown.length > 0) {
+    throw new Error(`No such criteria on ${id}: ${unknown.join(', ')}`);
+  }
+
+  const existing = await readRoleFile<Record<string, unknown>>(dir, IMPL_NOTES);
+  const data: Record<string, unknown> = {
+    ...(existing && existing !== 'unparseable' ? existing : {}),
+    covers: input.covers,
+  };
+  if (input.branch?.trim()) data.branch = input.branch.trim();
+
+  await writeAtomic(
+    path.join(dir, IMPL_NOTES),
+    serializeFrontmatter(data, input.notes ? `\n${input.notes}\n` : '')
+  );
+
+  ticket.stage = deriveStage({
+    design: ticket.gates.design,
+    verdict: ticket.gates.verdict,
+    implemented: true,
+  });
+  await writeTicketFile(root, id, ticket, body);
+}
+
+/**
+ * QA's record of what it ran, and the verdict gate that follows from it.
+ *
+ * QA sets this gate — it is QA reporting its own result, which is exactly what
+ * the design gate is not. What QA does not get is the last word on how good
+ * that result was: the recorded verdict is the worse of what QA claimed and
+ * what the results support, so a missing or unevidenced criterion cannot be
+ * laundered into a PASS.
+ */
+export async function writeTestReport(
+  root: string,
+  id: string,
+  input: {
+    verdict: GateVerdict;
+    results: CriterionResult[];
+    command?: string;
+    notes?: string;
+  }
+): Promise<void> {
+  if (input.verdict === 'WAIVED') {
+    throw new Error('Only a person can waive a gate.');
+  }
+
+  const dir = ticketDir(root, id);
+  const { data: ticket, body } = parseFrontmatter<TicketFile>(
+    await readFile(path.join(dir, TICKET), 'utf8')
+  );
+
+  if (!(await isImplemented(dir))) {
+    throw new Error(`Ticket ${id} has no implementation to test.`);
+  }
+
+  // Read with the body, not through readRoleFile: the criteria are rewritten
+  // below and the file's prose context has to survive that.
+  const reqPath = path.join(dir, REQUIREMENTS);
+  if (!(await exists(reqPath))) {
+    throw new Error(`Ticket ${id} has no requirements to test against.`);
+  }
+  const { data: requirements, body: reqBody } =
+    parseFrontmatter<RequirementsFile>(await readFile(reqPath, 'utf8'));
+
+  const results = Array.isArray(input.results) ? input.results : [];
+  const criteria = requirements.criteria ?? [];
+  const verdict = worseOf(input.verdict, verdictFromResults(criteria, results));
+
+  const reportData: Record<string, unknown> = { verdict, results };
+  if (input.command?.trim()) reportData.command = input.command.trim();
+  await writeAtomic(
+    path.join(dir, TEST_REPORT),
+    serializeFrontmatter(reportData, input.notes ? `\n${input.notes}\n` : '')
+  );
+
+  // Mirror each result onto its criterion, stamped with the text that was
+  // actually verified. `effectiveStatus` reads that hash back, so a criterion
+  // BA later rewrites stops counting as verified without anyone re-running QA.
+  const byId = new Map(results.map((r) => [r.id, r]));
+  for (const criterion of criteria) {
+    const result = byId.get(criterion.id);
+    if (!result || !result.evidence?.trim()) {
+      criterion.status = 'not_verified';
+      delete criterion.verified_text_hash;
+      continue;
+    }
+    criterion.status = result.status;
+    criterion.verified_text_hash = criterionHash(criterion.text);
+  }
+  await writeAtomic(reqPath, serializeFrontmatter(requirements, reqBody));
+
+  ticket.gates.verdict = { verdict, at: now(), by: 'qa' };
+  ticket.stage = deriveStage({
+    design: ticket.gates.design,
+    verdict: ticket.gates.verdict,
+    implemented: true,
+  });
+  await writeTicketFile(root, id, ticket, body);
 }

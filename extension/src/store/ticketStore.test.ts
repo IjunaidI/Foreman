@@ -5,8 +5,10 @@ import path from 'node:path';
 import {
   listTickets, readTicket, createTicket, writeRequirements,
   answerQuestion, setDesignGate, recallTicket, askQuestion,
+  writeImplNotes, writeTestReport,
 } from './ticketStore';
-import type { Assumption } from './ticketSchema';
+import { criterionHash } from './hash';
+import type { Assumption, Criterion } from './ticketSchema';
 
 let root: string;
 
@@ -16,6 +18,23 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
+
+/**
+ * A ticket at FM-001 with requirements already written. Returns nothing — the
+ * suite's shared `root` is the store.
+ */
+async function seed(req: {
+  completeness: 'complete' | 'partial' | 'blocked';
+  criteria: Criterion[];
+}): Promise<void> {
+  await createTicket(root, { title: 'Add session export', summary: 'Export as markdown.' });
+  await writeRequirements(root, 'FM-001', {
+    completeness: req.completeness,
+    criteria: req.criteria,
+    questions: [],
+    assumptions: [],
+  });
+}
 
 describe('createTicket', () => {
   it('creates a ticket directory with a spine and returns the id', async () => {
@@ -260,5 +279,146 @@ describe('assumptions and askQuestion', () => {
   it('refuses an empty question', async () => {
     const id = await createTicket(root, { title: 'Export', summary: 'x' });
     await expect(askQuestion(root, id, '   ')).rejects.toThrow(/text/i);
+  });
+});
+
+describe('writeImplNotes', () => {
+  it('moves an approved ticket from Dev to QA', async () => {
+    await seed({ completeness: 'complete', criteria: [
+      { id: 'AC-1', text: 'exports a .md file', status: 'not_verified' },
+    ] });
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'], notes: 'Added the exporter.' });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.stage).toBe('qa');
+    expect(rec.implNotes?.covers).toEqual(['AC-1']);
+  });
+
+  it('refuses notes that cover nothing', async () => {
+    await seed({ completeness: 'complete', criteria: [
+      { id: 'AC-1', text: 'exports a .md file', status: 'not_verified' },
+    ] });
+    await expect(writeImplNotes(root, 'FM-001', { covers: [] }))
+      .rejects.toThrow(/must name the criteria/i);
+  });
+
+  // An Engineer cannot claim to have built something nobody specified.
+  it('refuses a criterion id that does not exist', async () => {
+    await seed({ completeness: 'complete', criteria: [
+      { id: 'AC-1', text: 'exports a .md file', status: 'not_verified' },
+    ] });
+    await expect(writeImplNotes(root, 'FM-001', { covers: ['AC-1', 'AC-7'] }))
+      .rejects.toThrow(/AC-7/);
+  });
+
+  it('does not move a ticket whose design gate has not passed', async () => {
+    await seed({ completeness: 'partial', criteria: [
+      { id: 'AC-1', text: 'exports a .md file', status: 'not_verified' },
+    ] });
+    await expect(writeImplNotes(root, 'FM-001', { covers: ['AC-1'] }))
+      .rejects.toThrow(/design gate/i);
+  });
+});
+
+describe('writeTestReport', () => {
+  const criteria: Criterion[] = [
+    { id: 'AC-1', text: 'exports a .md file', status: 'not_verified' },
+    { id: 'AC-2', text: 'a cancelled export leaves no file', status: 'not_verified' },
+  ];
+
+  async function seedAtQA() {
+    await seed({ completeness: 'complete', criteria });
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1', 'AC-2'] });
+  }
+
+  it('stamps a passing verdict and moves the ticket to Review', async () => {
+    await seedAtQA();
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'PASS',
+      command: 'npm run test:run',
+      results: [
+        { id: 'AC-1', status: 'verified', evidence: 'export.test.ts writes the file' },
+        { id: 'AC-2', status: 'verified', evidence: 'export.test.ts asserts no partial' },
+      ],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.gates.verdict).toMatchObject({ verdict: 'PASS', by: 'qa' });
+    expect(rec.ticket.stage).toBe('review');
+    expect(rec.testReport?.command).toBe('npm run test:run');
+  });
+
+  // The rule the whole task exists for.
+  it('downgrades a claimed PASS when a criterion has no result', async () => {
+    await seedAtQA();
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'PASS',
+      results: [{ id: 'AC-1', status: 'verified', evidence: 'export.test.ts' }],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.gates.verdict?.verdict).toBe('NOT_VERIFIED');
+    expect(rec.ticket.stage).toBe('qa');
+  });
+
+  it('keeps a claimed CONCERNS even when every result verified', async () => {
+    await seedAtQA();
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'CONCERNS',
+      results: [
+        { id: 'AC-1', status: 'verified', evidence: 'export.test.ts' },
+        { id: 'AC-2', status: 'verified', evidence: 'export.test.ts' },
+      ],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.gates.verdict?.verdict).toBe('CONCERNS');
+    expect(rec.ticket.stage).toBe('qa');
+  });
+
+  it('refuses a waiver from an agent', async () => {
+    await seedAtQA();
+    await expect(writeTestReport(root, 'FM-001', { verdict: 'WAIVED', results: [] }))
+      .rejects.toThrow(/only a person/i);
+  });
+
+  it('mirrors each result onto its criterion with the text it verified', async () => {
+    await seedAtQA();
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'PASS',
+      results: [
+        { id: 'AC-1', status: 'verified', evidence: 'export.test.ts' },
+        { id: 'AC-2', status: 'failed', evidence: 'leaves export.md.tmp behind' },
+      ],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    const [one, two] = rec.requirements!.criteria;
+    expect(one.status).toBe('verified');
+    expect(one.verified_text_hash).toBe(criterionHash(one.text));
+    expect(two.status).toBe('failed');
+  });
+
+  it('refuses a report on a ticket that has not been implemented', async () => {
+    await seed({ completeness: 'complete', criteria });
+    await expect(writeTestReport(root, 'FM-001', { verdict: 'PASS', results: [] }))
+      .rejects.toThrow(/no implementation/i);
+  });
+
+  it('clears the verdict gate on a recall, as well as the design gate', async () => {
+    await seedAtQA();
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'PASS',
+      results: [
+        { id: 'AC-1', status: 'verified', evidence: 'export.test.ts' },
+        { id: 'AC-2', status: 'verified', evidence: 'export.test.ts' },
+      ],
+    });
+    expect((await readTicket(root, 'FM-001')).ticket.stage).toBe('review');
+
+    await recallTicket(root, 'FM-001', 'the export format changed');
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.gates.verdict).toBeUndefined();
+    expect(rec.ticket.stage).toBe('ba');
   });
 });
