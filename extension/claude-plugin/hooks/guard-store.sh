@@ -41,6 +41,35 @@ else:
 " "$1" 2>/dev/null
 }
 
+# The first write target in a shell command that does not look like a test
+# path, or nothing if there is none.
+#
+# Targets are extracted rather than substring-matched, so `2>&1` and
+# `>/dev/null` behave and `| tee foo.test.ts` is allowed. In-place editors are
+# refused outright: QA has no legitimate reason to sed a file in place, and
+# recovering their target reliably is not something a hook should attempt.
+qa_bash_offender() {
+  printf '%s' "$1" | python3 -c "
+import re, sys
+
+cmd = sys.stdin.read()
+TEST = re.compile(r'(\.test\.|\.spec\.|_test\.|test_|/tests?/|__tests__/|/spec/)')
+
+if re.search(r'\b(sed|perl|ruby)\b[^;|&]*\s-i\b', cmd) or re.search(r'\bdd\b[^;|&]*\bof=', cmd):
+    print('an in-place edit'); raise SystemExit
+
+targets = re.findall(r'>>?\s*(?!&)([^\s;|&<>]+)', cmd)
+targets += re.findall(r'\btee\b\s+(?:-a\s+)?([^\s;|&<>]+)', cmd)
+
+for t in targets:
+    if t == '/dev/null':
+        continue
+    if not TEST.search(t):
+        print(t)
+        break
+"
+}
+
 tool="$(field tool_name)"
 
 # The four human-only decisions. Matched by suffix because the host wraps tool
@@ -100,6 +129,15 @@ if [ "$(field agent_type)" = "foreman:qa" ]; then
           deny "QA writes tests, not the code under test. This path does not look like a test file. If a criterion cannot be checked without changing source, that is a failed or not_verified result — report it, do not fix it."
           ;;
       esac
+      ;;
+    Bash)
+      # QA also holds Bash, and a redirection would walk straight around the
+      # rule above — the same way a heredoc walked around the .foreman/ rule.
+      # QA's shell is for running tests, not for writing files.
+      offender="$(qa_bash_offender "$(field command)")"
+      if [ -n "$offender" ]; then
+        deny "QA runs tests through the shell but does not write through it — this command writes to $offender. Create test files with Write, which is already scoped to test paths. If a criterion cannot be checked without changing source, that is a failed or not_verified result."
+      fi
       ;;
   esac
 fi

@@ -140,6 +140,13 @@ describe('the guard on QA', () => {
     expect(script).toContain('agent_type');
     expect(script).toContain('foreman:qa');
   });
+
+  // Found live: the path rule matched only Write|Edit|NotebookEdit, so a QA
+  // agent could redirect into source through the shell — the same bypass a
+  // heredoc gave around the .foreman/ rule.
+  it('closes the shell route around that scope', () => {
+    expect(read('hooks/guard-store.sh')).toContain('qa_bash_offender');
+  });
 });
 
 describe('the guard on Bash', () => {
