@@ -20,3 +20,30 @@ export const BA_MCP_TOOLS = [
 
 /** Non-MCP tools BA is granted. Read-only on source, per spec section 4. */
 export const BA_NATIVE_TOOLS = ['Read', 'Grep', 'Glob'] as const;
+
+/** Granted to Engineer. Writes source; writes impl notes; never touches requirements. */
+export const ENGINEER_MCP_TOOLS = [
+  `${SERVER}_list_tickets`,
+  `${SERVER}_get_ticket`,
+  `${SERVER}_write_impl_notes`,
+] as const;
+
+/** Engineer builds, so unlike BA it writes source and runs commands. */
+export const ENGINEER_NATIVE_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash'] as const;
+
+/** Granted to QA. Reads the ticket, runs the tests, reports the result. */
+export const QA_MCP_TOOLS = [
+  `${SERVER}_list_tickets`,
+  `${SERVER}_get_ticket`,
+  `${SERVER}_write_test_report`,
+] as const;
+
+/**
+ * QA writes test files and runs them. `Edit` is deliberately absent: QA making
+ * a surgical change to existing source until its own tests pass is the exact
+ * failure that running QA on a second harness was meant to prevent, and with QA
+ * on `claude-code` this is one of only two structural brakes left. The other is
+ * the guard's path rule, keyed on the `agent_type` the host puts in every
+ * PreToolUse payload.
+ */
+export const QA_NATIVE_TOOLS = ['Read', 'Grep', 'Glob', 'Write', 'Bash'] as const;

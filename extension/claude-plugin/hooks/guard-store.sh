@@ -24,6 +24,8 @@ print(json.dumps({
   exit 0
 }
 
+# Reads one field out of the payload. `tool_name` and `agent_type` are
+# top-level; everything else is looked up inside `tool_input`.
 field() {
   printf '%s' "$payload" | python3 -c "
 import json, sys
@@ -31,10 +33,11 @@ try:
     d = json.load(sys.stdin)
 except Exception:
     print(''); raise SystemExit
-if sys.argv[1] == 'tool_name':
-    print(d.get('tool_name', '') or '')
+key = sys.argv[1]
+if key in ('tool_name', 'agent_type'):
+    print(d.get(key, '') or '')
 else:
-    print(d.get('tool_input', {}).get('file_path', '') or '')
+    print(d.get('tool_input', {}).get(key, '') or '')
 " "$1" 2>/dev/null
 }
 
@@ -59,5 +62,46 @@ case "$tool" in
     esac
     ;;
 esac
+
+# Engineer and QA both hold Bash, which routes around the file-path rule above:
+# a heredoc into .foreman/ is a write by any other name. Matched on the whole
+# command rather than on a parsed path, because parsing a shell string reliably
+# is not something a hook should attempt. Agents have store tools for reading a
+# ticket, so denying every mention costs them nothing.
+case "$tool" in
+  Bash)
+    cmd="$(field command)"
+    case "$cmd" in
+      *.foreman/*|*.foreman\ *|*/.foreman*)
+        deny "Tickets are read and written through the Foreman store tools, never through the shell. Use get_ticket, write_impl_notes, or write_test_report."
+        ;;
+    esac
+    ;;
+esac
+
+# QA writes tests; it does not write the code those tests judge. Keyed on
+# agent_type, which the host sets to the namespaced agent name for a subagent
+# call and omits entirely for the main session — so this fires for exactly one
+# role and nothing else. Observed 2026-09-01, see
+# docs/host-contracts/2026-09-01-codex-and-subagent-identity.md.
+#
+# The path patterns are a convention, not a proof: a project that keeps tests
+# somewhere unusual will see a legitimate write denied. That is the safe
+# direction to be wrong — the deny is loud, and QA marks the criterion
+# not_verified rather than silently patching the source.
+if [ "$(field agent_type)" = "foreman:qa" ]; then
+  case "$tool" in
+    Write|Edit|NotebookEdit)
+      target="$(field file_path)"
+      case "$target" in
+        *.test.*|*.spec.*|*_test.*|*test_*|*/test/*|*/tests/*|*/__tests__/*|*/spec/*)
+          ;;
+        *)
+          deny "QA writes tests, not the code under test. This path does not look like a test file. If a criterion cannot be checked without changing source, that is a failed or not_verified result — report it, do not fix it."
+          ;;
+      esac
+      ;;
+  esac
+fi
 
 exit 0

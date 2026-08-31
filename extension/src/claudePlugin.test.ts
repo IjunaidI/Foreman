@@ -3,13 +3,17 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter } from './store/frontmatter';
 import { WITHHELD_FROM_AGENTS } from './backend';
-import { BA_MCP_TOOLS, BA_NATIVE_TOOLS } from './board/agentTools';
+import {
+  BA_MCP_TOOLS, BA_NATIVE_TOOLS,
+  ENGINEER_MCP_TOOLS, ENGINEER_NATIVE_TOOLS,
+  QA_MCP_TOOLS, QA_NATIVE_TOOLS,
+} from './board/agentTools';
 
 const PLUGIN = path.join(import.meta.dirname, '..', 'claude-plugin');
 const read = (rel: string) => readFileSync(path.join(PLUGIN, rel), 'utf8');
 
-function grantedTools(): string[] {
-  const { data } = parseFrontmatter<{ tools?: string }>(read('agents/ba.md'));
+function grantedTools(agent = 'ba'): string[] {
+  const { data } = parseFrontmatter<{ tools?: string }>(read(`agents/${agent}.md`));
   return (data.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean);
 }
 
@@ -81,5 +85,72 @@ describe('the plugin contribution', () => {
       readFileSync(path.join(import.meta.dirname, '..', 'manifest.json'), 'utf8')
     ) as { contributions: { claudePlugin?: { path: string } } };
     expect(manifest.contributions.claudePlugin?.path).toBe('claude-plugin');
+  });
+});
+
+describe.each([
+  ['engineer', ENGINEER_MCP_TOOLS, ENGINEER_NATIVE_TOOLS],
+  ['qa', QA_MCP_TOOLS, QA_NATIVE_TOOLS],
+] as const)('the %s subagent allowlist', (agent, mcpTools, nativeTools) => {
+  it('grants none of the human-only tools', () => {
+    const granted = grantedTools(agent);
+    for (const withheld of WITHHELD_FROM_AGENTS) {
+      const offender = granted.find((g) => g === withheld || g.endsWith(withheld));
+      expect(offender, `${agent} must not be granted ${withheld}`).toBeUndefined();
+    }
+  });
+
+  it('grants exactly the store tools a session actually sees', () => {
+    const granted = grantedTools(agent);
+    for (const tool of mcpTools) expect(granted).toContain(tool);
+  });
+
+  it('grants the native tools the role needs', () => {
+    const granted = grantedTools(agent);
+    for (const tool of nativeTools) expect(granted).toContain(tool);
+  });
+
+  it('names itself so the Task tool can address it', () => {
+    const { data } = parseFrontmatter<{ name?: string }>(read(`agents/${agent}.md`));
+    expect(data.name).toBe(agent);
+  });
+});
+
+describe('the role boundary between agents', () => {
+  it('gives no agent a tool that belongs to another role', () => {
+    expect(grantedTools('engineer').join(',')).not.toContain('write_requirements');
+    expect(grantedTools('engineer').join(',')).not.toContain('write_test_report');
+    expect(grantedTools('qa').join(',')).not.toContain('write_requirements');
+    expect(grantedTools('qa').join(',')).not.toContain('write_impl_notes');
+    expect(grantedTools('ba').join(',')).not.toContain('write_impl_notes');
+    expect(grantedTools('ba').join(',')).not.toContain('write_test_report');
+  });
+
+  // QA marking its own tests green by editing the code under test.
+  it('does not let QA edit existing source surgically', () => {
+    expect(grantedTools('qa')).not.toContain('Edit');
+  });
+});
+
+describe('the guard on QA', () => {
+  // Task 1 established that agent_type carries the namespaced agent name for a
+  // subagent call and is absent for the main session.
+  it('scopes QA writes by the calling agent', () => {
+    const script = read('hooks/guard-store.sh');
+    expect(script).toContain('agent_type');
+    expect(script).toContain('foreman:qa');
+  });
+});
+
+describe('the guard on Bash', () => {
+  it('is wired to the Bash surface', () => {
+    const hooks = JSON.parse(read('hooks/hooks.json')) as {
+      hooks: { PreToolUse: Array<{ matcher: string }> };
+    };
+    expect(hooks.hooks.PreToolUse.map((h) => h.matcher)).toContain('Bash');
+  });
+
+  it('reads the command out of the payload', () => {
+    expect(read('hooks/guard-store.sh')).toContain('command');
   });
 });
