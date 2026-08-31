@@ -5,6 +5,7 @@ import { QuestionRow } from './QuestionRow';
 import { AssumptionRow } from './AssumptionRow';
 import { GateActions } from './GateActions';
 import { useTicketDetail } from './useTicketDetail';
+import { startBA } from './agentSession';
 import { STAGES } from './stages';
 import type { StageId } from './types';
 
@@ -62,6 +63,9 @@ export function TicketModal({
     requirements?.completeness === 'blocked' ? requirements.reason?.trim() : undefined;
   const unanswered = questions.filter((q) => q.answer === null || q.answer === undefined).length;
   const retry = ticket.retry ?? { attempt: 0, limit: 3 };
+  // Re-running BA is the other half of the recall loop: `Send back to BA`
+  // returns the ticket, and this is what picks it up again.
+  const canRunBA = !malformed && (ticket.stage === 'intake' || ticket.stage === 'ba');
 
   return (
     <ForemanDialog labelledBy={TITLE_ID} testId="ticket-modal" onClose={onClose}>
@@ -85,6 +89,18 @@ export function TicketModal({
         {stageLabel(ticket.stage)}
         {retry.attempt > 0 ? ` · retry ${retry.attempt} of ${retry.limit}` : ''}
       </p>
+
+      {canRunBA ? (
+        <div className="foreman-modal__actions">
+          <button
+            type="button"
+            className="foreman-button"
+            onClick={() => startBA(ticket.id, () => {})}
+          >
+            Run BA
+          </button>
+        </div>
+      ) : null}
 
       <div className="foreman-modal__body">
         {malformed ? (

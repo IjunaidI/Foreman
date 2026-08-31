@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ForemanDialog } from './ForemanDialog';
 import { createTicket } from './foremanClient';
+import { startBA } from './agentSession';
 
 const TITLE_ID = 'foreman-intake-title';
 
@@ -29,7 +30,10 @@ export function IntakeDialog({
     setBusy(true);
     setError(null);
     try {
-      await createTicket(name, details.trim());
+      const newId = await createTicket(name, details.trim());
+      // A10: you submit a task with details, and BA runs. Not awaited — a BA run
+      // takes minutes and `sendPrompt` only resolves when the session finishes.
+      startBA(newId, (message) => setError(`BA did not start: ${message}`));
       onCreated();
       onClose();
     } catch (err) {

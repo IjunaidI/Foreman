@@ -6,6 +6,14 @@ import { setForemanServices } from './foremanClient';
 
 beforeEach(() => setForemanServices(null));
 
+type PromptOptions = {
+  prompt: string;
+  sessionName?: string;
+  provider?: 'claude-code' | 'claude' | 'openai' | 'openai-codex';
+  model?: string;
+};
+
+
 function backend(impl: (name: string, args: Record<string, unknown>) => unknown) {
   const callBackendTool = vi.fn(async (name: string, args: Record<string, unknown>) => impl(name, args));
   setForemanServices({ ai: { callBackendTool } });
@@ -50,5 +58,17 @@ describe('IntakeDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('.foreman/');
     expect(screen.getByLabelText('Title')).toHaveValue('Add session export');
     expect(onClose).not.toHaveBeenCalled();
+  });
+  it('starts BA on the ticket it just created', async () => {
+    const call = backend((name) =>
+      name === 'foreman.create_ticket' ? { id: 'FM-002' } : {}
+    );
+    const sendPrompt = vi.fn(async (_o: PromptOptions) => ({ sessionId: 's1', response: '' }));
+    setForemanServices({ ai: { callBackendTool: call as never, sendPrompt } });
+    render(<IntakeDialog onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.type(screen.getByLabelText('Title'), 'Add session export');
+    await userEvent.click(screen.getByRole('button', { name: 'Create ticket' }));
+    await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalled());
+    expect(sendPrompt.mock.calls[0][0].prompt).toContain('FM-002');
   });
 });

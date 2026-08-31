@@ -7,6 +7,14 @@ import type { TicketRecord } from '../store/ticketSchema';
 
 beforeEach(() => setForemanServices(null));
 
+type PromptOptions = {
+  prompt: string;
+  sessionName?: string;
+  provider?: 'claude-code' | 'claude' | 'openai' | 'openai-codex';
+  model?: string;
+};
+
+
 function rec(over: Partial<TicketRecord> = {}): TicketRecord {
   return {
     ticket: {
@@ -140,5 +148,27 @@ describe('TicketModal', () => {
     backend({ get_ticket: () => legacy });
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
     expect(await screen.findByRole('heading', { name: 'Retry bounded QA loop' })).toBeInTheDocument();
+  });
+  it('offers Run BA on a ticket still at BA', async () => {
+    backend({ get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByRole('button', { name: 'Run BA' })).toBeInTheDocument();
+  });
+
+  it('does not offer Run BA once the ticket has moved past BA', async () => {
+    backend({ get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'qa' } }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await screen.findByRole('heading', { name: 'Retry bounded QA loop' });
+    expect(screen.queryByRole('button', { name: 'Run BA' })).not.toBeInTheDocument();
+  });
+
+  it('spawns a BA session for the open ticket', async () => {
+    const sendPrompt = vi.fn(async (_o: PromptOptions) => ({ sessionId: 's1', response: '' }));
+    const call = vi.fn(async () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }));
+    setForemanServices({ ai: { callBackendTool: call as never, sendPrompt } });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
+    await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalled());
+    expect(sendPrompt.mock.calls[0][0].prompt).toContain('FM-003');
   });
 });
