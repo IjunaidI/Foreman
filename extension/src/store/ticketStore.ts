@@ -4,6 +4,7 @@ import { parseFrontmatter, serializeFrontmatter, FrontmatterError } from './fron
 import { gateDecision } from './gateDecision';
 import type {
   TicketFile, RequirementsFile, TicketRecord, Criterion, Question, GateRecord,
+  Completeness,
 } from './ticketSchema';
 import type { GateVerdict, StageId } from '../board/types';
 
@@ -162,7 +163,7 @@ export async function writeRequirements(
   root: string,
   id: string,
   input: {
-    completeness: 'complete' | 'needs_input';
+    completeness: Completeness;
     criteria: Criterion[];
     questions?: Question[];
     context?: string;
@@ -252,7 +253,7 @@ export async function recallTicket(root: string, id: string, reason: string): Pr
   const reqPath = path.join(dir, REQUIREMENTS);
   if (await exists(reqPath)) {
     const parsed = parseFrontmatter<RequirementsFile>(await readFile(reqPath, 'utf8'));
-    parsed.data.completeness = 'needs_input';
+    parsed.data.completeness = 'partial';
     await writeAtomic(reqPath, serializeFrontmatter(parsed.data, parsed.body));
   }
 }

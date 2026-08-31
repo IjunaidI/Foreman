@@ -41,11 +41,34 @@ export interface Question {
   answered_at: string | null;
 }
 
+/**
+ * BMAD headless statuses. `complete` is the only value that advances a ticket —
+ * an absent or unrecognised value holds it, which is what makes "silence never
+ * advances" (A10) hold for legacy files too.
+ */
+export type Completeness = 'complete' | 'partial' | 'blocked';
+
+export interface Assumption {
+  id: string;
+  /** What BA inferred, stated as the decision it took. */
+  text: string;
+  /**
+   * The evidence it rests on — a file, a convention already in the codebase, a
+   * line in the request. This is the enforcement of "never invent": under
+   * unattended advance nobody reads the criteria before Dev starts, so an
+   * assumption that cannot cite a basis is a fabrication wearing a schema.
+   */
+  basis: string;
+}
+
 /** Frontmatter of requirements.md. */
 export interface RequirementsFile {
-  completeness: 'complete' | 'needs_input';
+  completeness: Completeness;
   criteria: Criterion[];
   questions: Question[];
+  assumptions: Assumption[];
+  /** Required when `completeness` is `blocked`. One sentence. */
+  reason?: string;
   [key: string]: unknown;
 }
 

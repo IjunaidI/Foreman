@@ -91,7 +91,7 @@ describe('writeRequirements', () => {
   it('holds the ticket when BA did not assert completeness', async () => {
     const id = await createTicket(root, { title: 'Add export', summary: '' });
     await writeRequirements(root, id, {
-      completeness: 'needs_input',
+      completeness: 'partial',
       criteria: [{ id: 'AC-1', text: 'it exports', status: 'not_verified' }],
     });
     const rec = await readTicket(root, id);
@@ -121,7 +121,7 @@ describe('answerQuestion', () => {
   it('rejects an unknown question id', async () => {
     const id = await createTicket(root, { title: 'Add export', summary: '' });
     await writeRequirements(root, id, {
-      completeness: 'needs_input',
+      completeness: 'partial',
       criteria: [{ id: 'AC-1', text: 'x', status: 'not_verified' }],
     });
     await expect(answerQuestion(root, id, 'Q-9', 'nope')).rejects.toThrow(/Q-9/);
@@ -156,7 +156,7 @@ describe('setDesignGate and recallTicket', () => {
     const rec = await readTicket(root, id);
     expect(rec.ticket.stage).toBe('ba');
     expect(rec.ticket.gates.design).toBeUndefined();
-    expect(rec.requirements?.completeness).toBe('needs_input');
+    expect(rec.requirements?.completeness).toBe('partial');
   });
 });
 

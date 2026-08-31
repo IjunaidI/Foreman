@@ -23,7 +23,7 @@ describe('TicketCard', () => {
   });
 
   it('shows a requirements chip once requirements exist', () => {
-    const r = rec({}, { requirements: { completeness: 'complete', criteria: [], questions: [] } });
+    const r = rec({}, { requirements: { completeness: 'complete', criteria: [], questions: [], assumptions: [] } });
     render(<TicketCard record={r} onOpen={() => {}} />);
     expect(screen.getByText('REQ')).toBeInTheDocument();
   });
@@ -59,6 +59,7 @@ describe('TicketCard', () => {
           verified_text_hash: criterionHash('the original'),
         }],
         questions: [],
+        assumptions: [],
       },
     });
     render(<TicketCard record={r} onOpen={() => {}} />);

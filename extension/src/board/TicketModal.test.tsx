@@ -15,9 +15,10 @@ function rec(over: Partial<TicketRecord> = {}): TicketRecord {
     },
     summary: 'Bound the QA retry loop at three attempts.',
     requirements: {
-      completeness: 'needs_input',
+      completeness: 'partial',
       criteria: [{ id: 'AC-1', text: 'Stops at three', status: 'not_verified' }],
       questions: [{ id: 'Q-1', asked_by: 'BA', asked_at: '2026-08-29T09:40:00.000Z', text: 'What limit?', answer: null, answered_at: null }],
+      assumptions: [],
     },
     ...over,
   };

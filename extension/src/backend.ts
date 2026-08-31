@@ -102,11 +102,14 @@ export async function activate(ctx: ActivateCtx) {
         context?: string;
       }) => {
         if (!p?.id) throw new Error('id is required');
-        if (p.completeness !== 'complete' && p.completeness !== 'needs_input') {
-          throw new Error("completeness must be 'complete' or 'needs_input'");
+        // `needs_input` is the pre-2026-09-01 spelling of `partial`; accepted so
+        // an older caller does not break, normalised so only one value is stored.
+        const raw = p.completeness === 'needs_input' ? 'partial' : p.completeness;
+        if (raw !== 'complete' && raw !== 'partial' && raw !== 'blocked') {
+          throw new Error("completeness must be 'complete', 'partial' or 'blocked'");
         }
         await writeRequirements(workspacePath, p.id, {
-          completeness: p.completeness,
+          completeness: raw,
           criteria: p.criteria ?? [],
           questions: p.questions,
           context: p.context,
