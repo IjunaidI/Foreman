@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ForemanDialog } from './ForemanDialog';
 import { GateStamp } from './GateStamp';
 import { CriterionRow } from './CriterionRow';
@@ -29,6 +30,10 @@ export function TicketModal({
 }) {
   const { record, loading, error, actionError, busy, answer, setGate, sendBack } =
     useTicketDetail(id, onChanged);
+  // A BA run takes minutes and nothing visible happens when it starts, so the
+  // button has to say so — otherwise a second click looks like the obvious move.
+  const [baRunning, setBaRunning] = useState(false);
+  const [baError, setBaError] = useState<string | null>(null);
 
   if (loading || (!record && !error)) {
     return (
@@ -95,10 +100,23 @@ export function TicketModal({
           <button
             type="button"
             className="foreman-button"
-            onClick={() => startBA(ticket.id, () => {})}
+            disabled={baRunning}
+            onClick={() => {
+              setBaError(null);
+              const started = startBA(ticket.id, (message) => {
+                setBaError(message);
+                setBaRunning(false);
+              });
+              if (started) setBaRunning(true);
+            }}
           >
-            Run BA
+            {baRunning ? 'BA running…' : 'Run BA'}
           </button>
+          {baError ? (
+            <span className="foreman-modal__error" role="alert">
+              BA did not start: {baError}
+            </span>
+          ) : null}
         </div>
       ) : null}
 

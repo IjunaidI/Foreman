@@ -171,4 +171,38 @@ describe('TicketModal', () => {
     await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalled());
     expect(sendPrompt.mock.calls[0][0].prompt).toContain('FM-003');
   });
+  it('will not spawn a second BA session from a double click', async () => {
+    const sendPrompt = vi.fn(async (_o: PromptOptions) => ({ sessionId: 's1', response: '' }));
+    const call = vi.fn(async () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }));
+    setForemanServices({ ai: { callBackendTool: call as never, sendPrompt } });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    const button = await screen.findByRole('button', { name: 'Run BA' });
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('button', { name: 'BA running…' }));
+    expect(sendPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('says BA is running, so nothing looks like it failed silently', async () => {
+    const sendPrompt = vi.fn(async (_o: PromptOptions) => ({ sessionId: 's1', response: '' }));
+    const call = vi.fn(async () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }));
+    setForemanServices({ ai: { callBackendTool: call as never, sendPrompt } });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
+    expect(screen.getByRole('button', { name: 'BA running…' })).toBeDisabled();
+  });
+
+  it('surfaces a failed spawn instead of swallowing it', async () => {
+    const call = vi.fn(async () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }));
+    setForemanServices({
+      ai: {
+        callBackendTool: call as never,
+        sendPrompt: async (_o: PromptOptions) => { throw new Error('no provider configured'); },
+      },
+    });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
+    expect(await screen.findByText(/no provider configured/)).toBeInTheDocument();
+    // And it goes back to being runnable, so a transient failure is recoverable.
+    expect(await screen.findByRole('button', { name: 'Run BA' })).toBeEnabled();
+  });
 });

@@ -40,12 +40,39 @@ export async function runBA(ticketId: string): Promise<string> {
 }
 
 /**
- * Start BA without waiting for it.
+ * Ticket ids with a BA session currently running.
+ *
+ * Module-level rather than component state on purpose: it has to hold across a
+ * modal being closed and reopened, and it has to cover both spawn points —
+ * intake and the modal's `Run BA` — with one rule.
+ */
+const inFlight = new Set<string>();
+
+/** Whether a BA session is running for this ticket right now. */
+export function isBARunning(ticketId: string): boolean {
+  return inFlight.has(ticketId);
+}
+
+/**
+ * Start BA without waiting for it. Returns false if a run is already in flight
+ * for this ticket and nothing was started.
  *
  * `sendPrompt` resolves only when the session finishes, which for a real BA run
  * is minutes. Awaiting it in a click handler would freeze the dialog, so the UI
- * starts the run and reloads the board later.
+ * starts the run and reloads the board later. That delay is exactly why the
+ * guard is needed: nothing visibly happens on the click, so a second click is
+ * the natural response — and two sessions on one ticket means two agents
+ * writing the same `requirements.md`, the later one silently overwriting the
+ * earlier.
+ *
+ * The mark clears when the session ends, however it ends, so a ticket sent back
+ * to BA can always be re-run.
  */
-export function startBA(ticketId: string, onError: (message: string) => void): void {
-  void runBA(ticketId).catch((err) => onError((err as Error).message));
+export function startBA(ticketId: string, onError: (message: string) => void): boolean {
+  if (inFlight.has(ticketId)) return false;
+  inFlight.add(ticketId);
+  void runBA(ticketId)
+    .catch((err) => onError((err as Error).message))
+    .finally(() => inFlight.delete(ticketId));
+  return true;
 }

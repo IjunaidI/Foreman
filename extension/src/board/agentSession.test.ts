@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { runBA, startBA } from './agentSession';
+import { runBA, startBA, isBARunning } from './agentSession';
 import { setForemanServices, ForemanBackendUnavailable } from './foremanClient';
 
 beforeEach(() => setForemanServices(null));
@@ -73,5 +73,62 @@ describe('agentSession', () => {
     const onError = vi.fn();
     startBA('FM-001', onError);
     await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('no provider configured'));
+  });
+  it('refuses a second run for a ticket that already has one in flight', async () => {
+    // Two sessions on one ticket means two agents writing the same
+    // requirements.md, and the second silently overwrites the first.
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    const sendPrompt = vi.fn(async (_o: PromptOptions) => {
+      await gate;
+      return { sessionId: 's1', response: '' };
+    });
+    setForemanServices({ ai: { callBackendTool: async () => ({}), sendPrompt } });
+
+    expect(startBA('FM-001', () => {})).toBe(true);
+    expect(startBA('FM-001', () => {})).toBe(false);
+    expect(sendPrompt).toHaveBeenCalledTimes(1);
+
+    release!();
+    await vi.waitFor(() => expect(isBARunning('FM-001')).toBe(false));
+  });
+
+  it('does not block a different ticket while one is in flight', async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    const sendPrompt = vi.fn(async (_o: PromptOptions) => {
+      await gate;
+      return { sessionId: 's1', response: '' };
+    });
+    setForemanServices({ ai: { callBackendTool: async () => ({}), sendPrompt } });
+
+    expect(startBA('FM-001', () => {})).toBe(true);
+    expect(startBA('FM-002', () => {})).toBe(true);
+    expect(sendPrompt).toHaveBeenCalledTimes(2);
+
+    release!();
+    await vi.waitFor(() => expect(isBARunning('FM-002')).toBe(false));
+  });
+
+  it('allows a re-run once the previous run has finished', async () => {
+    const sendPrompt = withAI();
+    expect(startBA('FM-003', () => {})).toBe(true);
+    await vi.waitFor(() => expect(isBARunning('FM-003')).toBe(false));
+    expect(startBA('FM-003', () => {})).toBe(true);
+    expect(sendPrompt).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(isBARunning('FM-003')).toBe(false));
+  });
+
+  it('clears the in-flight mark when a run fails, so it can be retried', async () => {
+    setForemanServices({
+      ai: {
+        callBackendTool: async () => ({}),
+        sendPrompt: async (_o: PromptOptions) => { throw new Error('nope'); },
+      },
+    });
+    const onError = vi.fn();
+    expect(startBA('FM-004', onError)).toBe(true);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+    expect(isBARunning('FM-004')).toBe(false);
   });
 });
