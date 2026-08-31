@@ -3,7 +3,7 @@
 **Updated:** 2026-09-01
 **Branch:** `main`, working tree clean — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
 **Phase:** Plans 1-3 complete. Plan 4 delivered BA and, at last, real gate enforcement. Engineer and QA remain.
-**State:** 178 tests passing, both typechecks clean, all four graphify graphs built.
+**State:** 185 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
 
@@ -15,21 +15,23 @@ record for the current work is
 
 **First two minutes:**
 
-1. **Push.** Plan 3 is merged into `main` and its branch deleted; the commits
-   have never left this machine. `git log --oneline origin/main..HEAD`, then
-   `git push origin main`. A previous session's auto-mode classifier blocked
-   `git push` outright — if that recurs, push from a terminal rather than
-   fighting it.
-2. Verify the hooks actually loaded (see "Hook loading" below). Try a `Write` to
-   `.foreman/x.md`; it should be denied. **Confirmed working 2026-08-31.**
-3. Skim "Next: Plan 4" — nothing enforces the gate until it ships.
+1. **Push. Nothing has ever reached the remote** — 30 commits, all four plans.
+   `git log --oneline origin/main..HEAD`, then `git push origin main`. A previous
+   session's auto-mode classifier blocked `git push` outright; if that recurs,
+   push from a terminal rather than fighting it.
+2. Verify the hooks loaded: attempt a `Write` to `.foreman/anything.md`. It must
+   be **denied**. Confirmed working 2026-09-01. If it succeeds, open `/hooks`
+   once to reload config.
+3. Read `docs/host-contracts/2026-09-01-ba-session-tools.md` **before touching
+   any agent or tool name.** Two of them fail silently if guessed.
+4. Skim "Next: Engineer and QA" — that is where the work resumes.
 
 **Get running:**
 
 ```bash
 nvm use 24                       # 24 everywhere; npm 10 on Node 22 fails to install
 cd ~/Documents/GitHub/Foreman
-npm run test:run                 # 178 tests, all passing (plain `npm test` watches)
+npm run test:run                 # 185 tests, all passing (plain `npm test` watches)
 npm run typecheck                # clean
 
 # Build the extension (from inside the Nimbalyst checkout)
@@ -106,7 +108,7 @@ were caught only by looking at the running app while tests were green.
 - Plan 4: `docs/superpowers/plans/2026-08-31-foreman-ba-headless-gate.md`
 - **Host contracts observed live: `docs/host-contracts/2026-09-01-ba-session-tools.md`** — read this before touching agent or tool names
 
-**178 tests, both typechecks clean.** Source layout:
+**185 tests, both typechecks clean.** Source layout:
 
 ```
 extension/src/
@@ -195,23 +197,60 @@ Worth watching: 28 criteria for a one-sentence request is thorough to the point
 of being a tuning question, not a correctness one. If BA's output turns out to be
 consistently over-specified, the rubric in `agents/ba.md` is where to adjust it.
 
+**Fixed after the fact: one ticket could fire two BA sessions.** `Run BA` had no
+in-flight guard, no feedback, and swallowed errors through a no-op callback.
+Because a run takes minutes and nothing visibly changed on the click, a second
+click was the natural response — and two sessions on one ticket means two agents
+writing the same `requirements.md`, the later one silently overwriting the
+earlier. The guard now lives in `agentSession.ts` as a module-level set, so it
+covers both spawn points and survives the modal closing and reopening; it clears
+when the session ends however it ends, so a recalled ticket can still be re-run.
+The button now reads `BA running…` and surfaces a failed spawn.
+
+Intake was already guarded by its `busy` flag, and creates a fresh id each time,
+so it was never the double-fire path.
+
 ---
 
 ## Next: Engineer and QA
 
+**Nothing is in progress. The tree is clean and everything is merged into local
+`main`.** Start by pushing (see the checklist above), then pick this up.
+
 BA exists and the gate is enforced. What remains of the original roles plan:
 
 - **Engineer** — implements against approved criteria on a branch in its own
-  worktree, writes implementation notes. Needs `write_impl_notes`, still unbuilt.
+  worktree, writes implementation notes. Needs `write_impl_notes`, unbuilt.
 - **QA** — generates tests mapped 1:1 to criteria, runs them, writes a test
-  report with a verdict. Needs `write_test_report`, still unbuilt. Spec says it
-  runs on Codex so Claude does not grade its own work.
+  report with a verdict. Needs `write_test_report`, unbuilt. Spec says it runs
+  on Codex so Claude does not grade its own work.
 - **The QA loop** — bounded retries back to Engineer, then halt and surface.
 
-Both roles are additive to what Plan 4 built: another `agents/*.md` in the same
-plugin, another two tools on the same backend module. The guard already denies
-the withheld four regardless of which agent calls them, so the enforcement work
-does not repeat.
+**How to start it.** This is additive to what Plan 4 built, so it does not need
+a fresh design round: another `agents/*.md` in the same `claude-plugin/`,
+another two tools on the same backend module, following the shapes already
+there. Invoke `superpowers:writing-plans` against the spec's role descriptions
+(`docs/spec/foreman-rev2.md` §4 steps 4-6) plus the "Granted to agents" table in
+the store design doc. Read Plan 4's plan first — its task shapes transfer almost
+directly.
+
+**What you get for free, and must not re-litigate:**
+
+- The guard already denies the withheld four regardless of which agent calls
+  them, so enforcement does not repeat per role. Adding a role means adding an
+  allowlist, not adding enforcement.
+- `claudePlugin.test.ts` asserts BA's allowlist. Extend it per new agent rather
+  than writing a new pattern.
+- Tool names follow `mcp__nimbalyst-foreman__foreman_<tool>` and subagents
+  register as `foreman:<name>`. Both are recorded and both fail silently if
+  guessed.
+
+**The one thing to decide first:** QA is specified to run on Codex, which is a
+different provider (`'openai-codex'` in the `sendPrompt` enum) and therefore a
+different auth path. `extensionPromptRequiresConfiguredApiKey` returns false for
+both `claude-code` and `openai-codex`, so neither needs an API key — but this
+was verified only for `claude-code`. Confirm Codex is actually signed in before
+planning around it.
 
 ## What Plan 4 shipped
 
@@ -324,7 +363,7 @@ Nothing checks at runtime.
 
 - **The host patch for launching into Foreman is NOT done.** Design is settled and the change is one line — the predicate at `App.tsx:921` currently reads `getPanelById(panelId)?.placement === 'sidebar'`; allowing `'fullscreen'` is the whole edit. It needs a `host-patches/` directory with the diff and a `CHANGELOG.md` for reapplication after upstream updates. Independent of every plan; can land any time.
 - **Two agent-facing tools remain unbuilt**: `write_impl_notes` and `write_test_report`. `ask_question` shipped with Plan 4. The other two land with Engineer and QA.
-- **Nothing is pushed, ever.** Plans 1-4 are all merged into local `main` and none of it has reached the remote. A previous session's auto-mode classifier blocked `git push` outright — if that recurs, push from a terminal rather than fighting it.
+- **Nothing is pushed, ever.** Plans 1-4 are all merged into local `main`; 30 commits have never reached the remote. This is the single most important thing to do first — every plan's work exists on one machine only.
 
 ## Environment gotchas found the hard way
 
