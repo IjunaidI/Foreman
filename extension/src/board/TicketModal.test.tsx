@@ -28,6 +28,8 @@ function rec(over: Partial<TicketRecord> = {}): TicketRecord {
       questions: [{ id: 'Q-1', asked_by: 'BA', asked_at: '2026-08-29T09:40:00.000Z', text: 'What limit?', answer: null, answered_at: null }],
       assumptions: [],
     },
+    implNotes: null,
+    testReport: null,
     ...over,
   };
 }

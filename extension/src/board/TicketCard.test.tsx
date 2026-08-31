@@ -11,7 +11,7 @@ function rec(over: Partial<TicketRecord['ticket']> = {}, extra: Partial<TicketRe
       id: 'FM-001', title: 'Add session export', stage: 'qa',
       created: '', updated: '', gates: {}, retry: { attempt: 0, limit: 3 }, ...over,
     },
-    summary: '', requirements: null, ...extra,
+    summary: '', requirements: null, implNotes: null, testReport: null, ...extra,
   };
 }
 

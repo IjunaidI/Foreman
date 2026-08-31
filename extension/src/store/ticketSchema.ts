@@ -72,11 +72,54 @@ export interface RequirementsFile {
   [key: string]: unknown;
 }
 
+/**
+ * One criterion's result in a QA run, keyed to a criterion id in requirements.md.
+ */
+export interface CriterionResult {
+  id: string;
+  status: CriterionStatus;
+  /**
+   * How it was checked — a test name, a command, an observation. Required in
+   * substance: a result whose evidence is blank is downgraded to
+   * `not_verified` by the store, because "I checked it, trust me" is not
+   * verification. Same reasoning as NOT_VERIFIED itself.
+   */
+  evidence: string;
+}
+
+/** Frontmatter of impl-notes.md. Engineer's record of what it built. */
+export interface ImplNotesFile {
+  /**
+   * Criterion ids this change set claims to satisfy. Never empty, and every id
+   * must exist in requirements.md — an Engineer cannot claim to have covered a
+   * criterion nobody wrote.
+   */
+  covers: string[];
+  /** The branch the work sits on. Optional until worktrees land (Plan 5). */
+  branch?: string;
+  [key: string]: unknown;
+}
+
+/** Frontmatter of test-report.md. QA's record of what it ran and what happened. */
+export interface TestReportFile {
+  /**
+   * What QA claims. The store never records a gate better than the results
+   * support, so this can only ever make the recorded verdict worse.
+   */
+  verdict: GateVerdict;
+  results: CriterionResult[];
+  /** The command a person can re-run to reproduce this. */
+  command?: string;
+  [key: string]: unknown;
+}
+
 /** What the board renders for one ticket: the spine plus whatever role files parsed. */
 export interface TicketRecord {
   ticket: TicketFile;
   summary: string;
   requirements: RequirementsFile | null;
+  implNotes: ImplNotesFile | null;
+  testReport: TestReportFile | null;
   /** Set when a file exists but could not be parsed. The board shows this instead of the ticket. */
   malformed?: { file: string; reason: string };
 }

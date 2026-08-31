@@ -69,6 +69,8 @@ export async function readTicket(root: string, id: string): Promise<TicketRecord
         },
         summary: '',
         requirements: null,
+        implNotes: null,
+        testReport: null,
         malformed: { file: path.join(DIR, id, TICKET), reason: err.message },
       };
     }
@@ -83,7 +85,7 @@ export async function readTicket(root: string, id: string): Promise<TicketRecord
     } catch (err) {
       if (err instanceof FrontmatterError) {
         return {
-          ticket, summary, requirements: null,
+          ticket, summary, requirements: null, implNotes: null, testReport: null,
           malformed: { file: path.join(DIR, id, REQUIREMENTS), reason: err.message },
         };
       }
@@ -91,7 +93,7 @@ export async function readTicket(root: string, id: string): Promise<TicketRecord
     }
   }
 
-  return { ticket, summary, requirements };
+  return { ticket, summary, requirements, implNotes: null, testReport: null };
 }
 
 export async function listTickets(root: string): Promise<TicketRecord[]> {
