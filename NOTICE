@@ -31,3 +31,16 @@ IBM Plex Mono — Copyright (c) 2017 IBM Corp.
 --------------------------------------------------------------------------
 Both licensed under the SIL Open Font License, Version 1.1.
 Full text: https://scripts.sil.org/OFL
+
+--------------------------------------------------------------------------
+BMAD-METHOD (https://github.com/bmad-code-org/BMAD-METHOD)
+--------------------------------------------------------------------------
+MIT License
+
+Foreman adapts BMAD's gate verdict vocabulary (PASS / CONCERNS / FAIL /
+WAIVED / NOT_VERIFIED), its headless doctrine of recording inferences as
+assumptions rather than blocking on them, and its requirement testability
+rubric. No BMAD source code is included.
+
+The full MIT license text is as reproduced above for Nimbalyst, with
+copyright held by the BMAD-METHOD authors.

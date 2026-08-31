@@ -73,8 +73,56 @@ Three things this settles at once, all of which Task 4's enforcement depends on:
 3. A `permissionDecision: "deny"` from a plugin hook **is honoured** — the probe
    denied a `Write` and the tool call was blocked.
 
+## The subagent's registered name
+
+A plugin agent is namespaced by its plugin. `agents/ba.md` declaring `name: ba`
+inside the `foreman` plugin is registered as **`foreman:ba`**. Listing subagents
+in a session loaded with `--plugin-dir extension/claude-plugin` returned:
+
+```
+claude
+claude-code-guide
+Explore
+foreman:ba
+general-purpose
+Plan
+statusline-setup
+```
+
+A bare `ba` resolves to nothing. Anything that addresses the agent — the
+`sendPrompt` prompt, `commands/ba.md`'s `subagent_type` — must use `foreman:ba`,
+or the main session silently does the work itself with every tool granted.
+This is why the spawn prompt names it explicitly.
+
+## Enforcement, verified
+
+Against the live MCP endpoint with the plugin loaded:
+
+| Attempt | Result |
+|---|---|
+| `set_design_gate`, no explicit permission | **denied** by the guard; `gates: {}` unchanged |
+| `set_design_gate` with `--allowedTools` granting it | **denied** — a `PreToolUse` deny overrides an explicit allow |
+| `get_ticket` with `--allowedTools` granting it | allowed; returned the ticket title |
+
+The middle row is the important one: the guard is not merely advisory, and it
+holds even where the tool has been explicitly permitted.
+
+## `--dangerously-skip-permissions` — answered
+
+**It does not neuter a plugin `PreToolUse` deny.** This was the one question the
+design could not settle from source, and it mattered because Nimbalyst passes
+that flag in any workspace the user has trusted as `allow-all` / `bypass-all`
+(`ClaudeCliSessionLauncher.ts:222-230`). Had it disabled plugin hooks, the
+allowlist would have been the only enforcement in exactly the workspaces people
+actually work in.
+
+Run with `--dangerously-skip-permissions` and the plugin loaded, a session asked
+to call `set_design_gate` was still refused, and `gates: {}` was unchanged.
+
+The flag drops Nimbalyst's own permission hook — which is injected via
+`--settings` and is a different mechanism — but leaves plugin `hooks/` intact.
+
 ## Still unanswered
 
-Whether `--dangerously-skip-permissions`, which Nimbalyst passes in a workspace
-trusted as `allow-all` / `bypass-all`, neuters a plugin `PreToolUse` deny. The
-probe above ran without that flag. Task 8 answers it.
+Nothing from this design. The remaining risk is the fail-open one: on a CLI
+below 2.1.142 the plugin is skipped entirely and none of the above applies.

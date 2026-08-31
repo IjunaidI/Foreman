@@ -10,19 +10,29 @@ import { getForemanServices, ForemanBackendUnavailable } from './foremanClient';
 const PROVIDER = 'claude-code' as const;
 
 /**
+ * The subagent's address as the host registers it.
+ *
+ * Plugin agents are namespaced by plugin name: `agents/ba.md` declaring
+ * `name: ba` inside the `foreman` plugin is registered as `foreman:ba`, and a
+ * bare `ba` resolves to nothing. Observed 2026-09-01 — see
+ * `docs/host-contracts/2026-09-01-ba-session-tools.md`.
+ */
+const BA_AGENT = 'foreman:ba';
+
+/**
  * Spawn a BA session for one ticket.
  *
- * The prompt asks for the `ba` subagent by name because that subagent carries
- * the tool allowlist the gate depends on — work done in the main session would
- * run with every tool granted. The PreToolUse guard in the plugin is the
- * backstop for when that request is ignored.
+ * The prompt asks for the BA subagent by name because that subagent carries the
+ * tool allowlist the gate depends on — work done in the main session would run
+ * with every tool granted. The PreToolUse guard in the plugin is the backstop
+ * for when that request is ignored.
  */
 export async function runBA(ticketId: string): Promise<string> {
   const ai = getForemanServices()?.ai;
   if (!ai?.sendPrompt) throw new ForemanBackendUnavailable();
 
   const { sessionId } = await ai.sendPrompt({
-    prompt: `Use the ba subagent to write requirements for Foreman ticket ${ticketId}.`,
+    prompt: `Use the ${BA_AGENT} subagent to write requirements for Foreman ticket ${ticketId}.`,
     sessionName: `BA · ${ticketId}`,
     provider: PROVIDER,
   });

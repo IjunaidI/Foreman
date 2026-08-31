@@ -36,8 +36,13 @@ designed around, not fought.
 7. **Registration is not a security boundary.** `callBackendTool` reaches only
    tools registered via `registerMcpTools`, so every tool must be registered and
    anything the panel can call an agent can call. The four tools in
-   `WITHHELD_FROM_AGENTS` are withheld by subagent allowlists and a `PreToolUse`
-   hook — neither of which exists yet, so nothing enforces the gate today.
+   `WITHHELD_FROM_AGENTS` are withheld by the `tools:` allowlist in
+   `extension/claude-plugin/agents/ba.md` and by the `PreToolUse` guard beside
+   it. **Both now exist and were verified live on 2026-09-01**: a session
+   denied `set_design_gate` even when the tool was explicitly granted via
+   `--allowedTools`. The backend module cannot distinguish a panel caller from
+   an agent caller — `handleBackendTool` passes no caller identity — so there is
+   no module-side check to add; do not propose one.
 8. **Silence never advances a ticket.** Auto-advance past the design gate
    requires an explicit `completeness: complete` from BA. A missing field holds
    the ticket, because the failure being guarded against is BA not asking.

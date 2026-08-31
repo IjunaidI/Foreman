@@ -46,10 +46,12 @@ describe('agentSession', () => {
     expect(sendPrompt.mock.calls[0][0].prompt).toContain('FM-003');
   });
 
-  it('asks for the ba subagent rather than doing the work in the main session', async () => {
+  it('addresses the subagent by its namespaced name, which is how the host registers it', async () => {
+    // A plugin agent is `<plugin>:<name>`. A bare `ba` resolves to nothing, and
+    // the main session would then do the work with every tool granted.
     const sendPrompt = withAI();
     await runBA('FM-003');
-    expect(sendPrompt.mock.calls[0][0].prompt).toContain('ba');
+    expect(sendPrompt.mock.calls[0][0].prompt).toContain('foreman:ba');
   });
 
   it('returns the new session id', async () => {
