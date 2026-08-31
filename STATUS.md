@@ -1,7 +1,7 @@
 # Foreman — Status
 
 **Updated:** 2026-09-01
-**Branch:** `plan-4-ba-headless-gate`, unmerged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
+**Branch:** `main`, working tree clean — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
 **Phase:** Plans 1-3 complete. Plan 4 delivered BA and, at last, real gate enforcement. Engineer and QA remain.
 **State:** 178 tests passing, both typechecks clean, all four graphify graphs built.
 
@@ -324,7 +324,7 @@ Nothing checks at runtime.
 
 - **The host patch for launching into Foreman is NOT done.** Design is settled and the change is one line — the predicate at `App.tsx:921` currently reads `getPanelById(panelId)?.placement === 'sidebar'`; allowing `'fullscreen'` is the whole edit. It needs a `host-patches/` directory with the diff and a `CHANGELOG.md` for reapplication after upstream updates. Independent of every plan; can land any time.
 - **Two agent-facing tools remain unbuilt**: `write_impl_notes` and `write_test_report`. `ask_question` shipped with Plan 4. The other two land with Engineer and QA.
-- **Nothing is pushed, ever.** Plans 1-3 are merged into local `main`; Plan 4 is on `plan-4-ba-headless-gate`, unmerged. None of it has reached the remote. A previous session's auto-mode classifier blocked `git push` outright — if that recurs, push from a terminal rather than fighting it.
+- **Nothing is pushed, ever.** Plans 1-4 are all merged into local `main` and none of it has reached the remote. A previous session's auto-mode classifier blocked `git push` outright — if that recurs, push from a terminal rather than fighting it.
 
 ## Environment gotchas found the hard way
 
