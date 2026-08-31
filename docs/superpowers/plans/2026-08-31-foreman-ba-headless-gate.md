@@ -31,7 +31,7 @@
 
 ```
 docs/host-contracts/
-  2026-08-31-ba-session-tools.md   NEW — Task 1's recorded findings
+  2026-09-01-ba-session-tools.md   NEW — Task 1's recorded findings
 extension/
   manifest.json                    + claudePlugin contribution
   claude-plugin/
@@ -65,7 +65,7 @@ NOTICE                             + BMAD attribution
 **This task writes no production logic and has no unit test.** That is deliberate. Its deliverable is a recorded, verbatim answer to three questions the source code could not settle. Every later task depends on it, and guessing any of them silently breaks the enforcement this whole plan exists to build.
 
 **Files:**
-- Create: `docs/host-contracts/2026-08-31-ba-session-tools.md`
+- Create: `docs/host-contracts/2026-09-01-ba-session-tools.md`
 - Create: `extension/src/board/agentTools.ts`
 
 **Interfaces:**
@@ -124,10 +124,10 @@ If it does not resolve, Task 4 uses an absolute path derived at build time inste
 
 - [ ] **Step 5: Write the findings document**
 
-Create `docs/host-contracts/2026-08-31-ba-session-tools.md`:
+Create `docs/host-contracts/2026-09-01-ba-session-tools.md`:
 
 ```markdown
-# BA session host contracts — observed 2026-08-31
+# BA session host contracts — observed 2026-09-01
 
 Recorded from a live Claude Code session inside Nimbalyst. These were observed,
 not inferred. Re-verify after any Nimbalyst or Claude CLI upgrade.
@@ -158,7 +158,7 @@ Create `extension/src/board/agentTools.ts`, substituting the four names **exactl
  * The MCP tool names a spawned session actually sees for Foreman's store.
  *
  * OBSERVED from a live session on 2026-08-31, not inferred — see
- * `docs/host-contracts/2026-08-31-ba-session-tools.md`. The host mangles names
+ * `docs/host-contracts/2026-09-01-ba-session-tools.md`. The host mangles names
  * on the way out (`sanitizeToolName` turns `foreman.get_ticket` into
  * `foreman_get_ticket`) and wraps them in an MCP server prefix, so the only
  * reliable source is a running session. Re-verify after a host upgrade.
@@ -183,7 +183,7 @@ Expected: `OK:` followed by four names.
 - [ ] **Step 8: Commit**
 
 ```bash
-git add docs/host-contracts/2026-08-31-ba-session-tools.md extension/src/board/agentTools.ts
+git add docs/host-contracts/2026-09-01-ba-session-tools.md extension/src/board/agentTools.ts
 git commit -m "docs: record the MCP tool names a BA session actually sees"
 ```
 
@@ -699,10 +699,49 @@ Add `askQuestion` to the `./store/ticketStore` import and `Assumption` to the `.
 Run: `npm run test:run`
 Expected: PASS. `backend.test.ts` asserts the tool count — update its expected number from 8 to 9 if it does.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 8: Confirm `ask_question`'s real MCP name**
+
+`BA_MCP_TOOLS` carries one predicted name — `ask_question` did not exist when
+Task 1 probed, so its entry was derived from the rule rather than observed. It is
+now real, so observe it. With the host rebuilt and running, query the endpoint
+directly (port and token from `<userData>/mcp-endpoint.json`):
 
 ```bash
-git add extension/src/store/ticketStore.ts extension/src/store/ticketStore.test.ts extension/src/backend.ts extension/src/backend.test.ts
+node <<'EOF'
+import('node:fs').then(async ({ readFileSync }) => {
+  const os = await import('node:os');
+  const d = JSON.parse(readFileSync(
+    `${os.homedir()}/Library/Application Support/@nimbalyst/electron/mcp-endpoint.json`, 'utf8'));
+  const ws = encodeURIComponent(process.env.WS || '');
+  const url = `http://127.0.0.1:${d.port}/mcp/ext/foreman?workspacePath=${ws}`;
+  const h = { 'Content-Type': 'application/json',
+              'Accept': 'application/json, text/event-stream',
+              'Authorization': `Bearer ${d.token}` };
+  const post = (b, e = {}) => fetch(url, { method: 'POST', headers: { ...h, ...e }, body: JSON.stringify(b) });
+  const init = await post({ jsonrpc: '2.0', id: 1, method: 'initialize',
+    params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'p', version: '1' } } });
+  const sid = init.headers.get('mcp-session-id');
+  const sh = sid ? { 'mcp-session-id': sid } : {};
+  await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, sh);
+  const r = await post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, sh);
+  const t = await r.text();
+  const body = t.startsWith('event:') || t.startsWith('data:')
+    ? t.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('') : t;
+  console.log(JSON.parse(body).result.tools.map(x => x.name).join('\n'));
+});
+EOF
+```
+
+Expected: `foreman_ask_question` appears in the list, making the full name
+`mcp__nimbalyst-foreman__foreman_ask_question` as predicted. Update the comment
+in `agentTools.ts` to say observed rather than predicted, and record it in
+`docs/host-contracts/2026-09-01-ba-session-tools.md`. **If the name differs, fix
+`agentTools.ts` — Task 4's agent file is generated from it.**
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add extension/src/store/ticketStore.ts extension/src/store/ticketStore.test.ts extension/src/backend.ts extension/src/backend.test.ts extension/src/board/agentTools.ts docs/host-contracts/
 git commit -m "feat: store assumptions and let BA ask a question"
 ```
 
@@ -968,7 +1007,7 @@ tool="$(field tool_name)"
 
 # The four human-only decisions. Matched by suffix because the host wraps tool
 # names in an MCP server prefix whose exact shape is host-version dependent —
-# see docs/host-contracts/2026-08-31-ba-session-tools.md.
+# see docs/host-contracts/2026-09-01-ba-session-tools.md.
 case "$tool" in
   *answer_question|*set_design_gate|*recall_ticket|*advance_stage)
     deny "This is a human decision, not an agent's. Answering a question, setting the design gate, recalling a ticket, and advancing a stage are reserved for the person running Foreman."
@@ -1695,7 +1734,7 @@ Then answer the question the spec could not settle from source:
 grep -rn "permissionMode\|allow-all" /tmp/foreman-dev.log | head
 ```
 
-Record in `docs/host-contracts/2026-08-31-ba-session-tools.md` whether the deny
+Record in `docs/host-contracts/2026-09-01-ba-session-tools.md` whether the deny
 held, and under which permission mode. If the workspace is trusted `allow-all`,
 that is the `--dangerously-skip-permissions` case the spec flagged as unverified
 — this is the moment it gets an answer.
