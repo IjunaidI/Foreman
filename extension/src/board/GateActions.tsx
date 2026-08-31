@@ -24,6 +24,7 @@ const PROMPT_COMMIT: Record<Prompt, string> = {
  */
 export function GateActions({
   unansweredCount,
+  designPassed,
   disabledReason,
   busy,
   onApprove,
@@ -31,6 +32,12 @@ export function GateActions({
   onSendBack,
 }: {
   unansweredCount: number;
+  /**
+   * The design gate is already behind this ticket. Approving or waiving it
+   * again is meaningless, so only the send-back remains — it is the recourse
+   * at every later stage too.
+   */
+  designPassed: boolean;
   /** Set only when no decision can be made at all — a ticket that would not parse. */
   disabledReason: string | null;
   busy: boolean;
@@ -46,6 +53,8 @@ export function GateActions({
     (unansweredCount > 0
       ? `${unansweredCount} question${unansweredCount === 1 ? '' : 's'} unanswered`
       : null);
+
+  const note = designPassed ? 'Design gate passed' : (approveBlocked ?? 'Ready to approve');
 
   function dismiss() {
     setPrompt(null);
@@ -66,7 +75,7 @@ export function GateActions({
       <div className="foreman-gate-actions__head">
         <span className="foreman-gate-actions__name">Design gate</span>
         <span className="foreman-gate-actions__note" data-testid="gate-note">
-          {approveBlocked ?? 'Ready to approve'}
+          {note}
         </span>
       </div>
 
@@ -93,15 +102,17 @@ export function GateActions({
         </form>
       ) : (
         <div className="foreman-gate-actions__row">
-          <button
-            type="button"
-            className="foreman-button"
-            data-variant="primary"
-            disabled={busy || approveBlocked !== null}
-            onClick={() => void onApprove()}
-          >
-            Approve design
-          </button>
+          {designPassed ? null : (
+            <button
+              type="button"
+              className="foreman-button"
+              data-variant="primary"
+              disabled={busy || approveBlocked !== null}
+              onClick={() => void onApprove()}
+            >
+              Approve design
+            </button>
+          )}
           <button
             type="button"
             className="foreman-button"
@@ -110,14 +121,16 @@ export function GateActions({
           >
             Send back to BA
           </button>
-          <button
-            type="button"
-            className="foreman-button"
-            disabled={busy || disabledReason !== null}
-            onClick={() => setPrompt('waive')}
-          >
-            Waive…
-          </button>
+          {designPassed ? null : (
+            <button
+              type="button"
+              className="foreman-button"
+              disabled={busy || disabledReason !== null}
+              onClick={() => setPrompt('waive')}
+            >
+              Waive…
+            </button>
+          )}
         </div>
       )}
     </footer>

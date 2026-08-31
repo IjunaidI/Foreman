@@ -4,15 +4,19 @@ import { GateStamp } from './GateStamp';
 import { CriterionRow } from './CriterionRow';
 import { QuestionRow } from './QuestionRow';
 import { AssumptionRow } from './AssumptionRow';
+import { ImplNotesSection } from './ImplNotesSection';
+import { TestReportSection } from './TestReportSection';
 import { GateActions } from './GateActions';
 import { useTicketDetail } from './useTicketDetail';
-import { startBA } from './agentSession';
+import { startRole, type RoleId } from './agentSession';
 import { STAGES } from './stages';
 import type { StageId } from './types';
 
 const TITLE_ID = 'foreman-modal-title';
 
 const stageLabel = (id: StageId): string => STAGES.find((s) => s.id === id)?.label ?? id;
+
+const ROLE_LABEL: Record<RoleId, string> = { ba: 'BA', engineer: 'Engineer', qa: 'QA' };
 
 /**
  * Where a held ticket is resolved, and where a ticket that advanced unattended
@@ -30,10 +34,10 @@ export function TicketModal({
 }) {
   const { record, loading, error, actionError, busy, answer, setGate, sendBack } =
     useTicketDetail(id, onChanged);
-  // A BA run takes minutes and nothing visible happens when it starts, so the
+  // A run takes minutes and nothing visible happens when it starts, so the
   // button has to say so — otherwise a second click looks like the obvious move.
-  const [baRunning, setBaRunning] = useState(false);
-  const [baError, setBaError] = useState<string | null>(null);
+  const [running, setRunning] = useState<RoleId | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
 
   if (loading || (!record && !error)) {
     return (
@@ -56,7 +60,7 @@ export function TicketModal({
     );
   }
 
-  const { ticket, summary, requirements, malformed } = record;
+  const { ticket, summary, requirements, implNotes, testReport, malformed } = record;
   // The same expression the card uses, so you recognise the ticket you clicked.
   const gate = ticket.gates?.verdict ?? ticket.gates?.design;
   const criteria = requirements?.criteria ?? [];
@@ -68,9 +72,22 @@ export function TicketModal({
     requirements?.completeness === 'blocked' ? requirements.reason?.trim() : undefined;
   const unanswered = questions.filter((q) => q.answer === null || q.answer === undefined).length;
   const retry = ticket.retry ?? { attempt: 0, limit: 3 };
-  // Re-running BA is the other half of the recall loop: `Send back to BA`
-  // returns the ticket, and this is what picks it up again.
-  const canRunBA = !malformed && (ticket.stage === 'intake' || ticket.stage === 'ba');
+  const designPassed =
+    ticket.gates?.design?.verdict === 'PASS' || ticket.gates?.design?.verdict === 'WAIVED';
+
+  // Exactly one role is ever the next thing to run, and it follows from the
+  // stage — which is itself derived from what is on disk. No separate rule to
+  // keep in step with the store. Re-running BA is also the other half of the
+  // recall loop: `Send back to BA` returns the ticket, and this picks it up.
+  const nextRole: RoleId | null = malformed
+    ? null
+    : ticket.stage === 'intake' || ticket.stage === 'ba'
+      ? 'ba'
+      : ticket.stage === 'dev'
+        ? 'engineer'
+        : ticket.stage === 'qa'
+          ? 'qa'
+          : null;
 
   return (
     <ForemanDialog labelledBy={TITLE_ID} testId="ticket-modal" onClose={onClose}>
@@ -95,26 +112,28 @@ export function TicketModal({
         {retry.attempt > 0 ? ` · retry ${retry.attempt} of ${retry.limit}` : ''}
       </p>
 
-      {canRunBA ? (
+      {nextRole ? (
         <div className="foreman-modal__actions">
           <button
             type="button"
             className="foreman-button"
-            disabled={baRunning}
+            disabled={running !== null}
             onClick={() => {
-              setBaError(null);
-              const started = startBA(ticket.id, (message) => {
-                setBaError(message);
-                setBaRunning(false);
+              setRunError(null);
+              const started = startRole(nextRole, ticket.id, (message) => {
+                setRunError(message);
+                setRunning(null);
               });
-              if (started) setBaRunning(true);
+              if (started) setRunning(nextRole);
             }}
           >
-            {baRunning ? 'BA running…' : 'Run BA'}
+            {running === nextRole
+              ? `${ROLE_LABEL[nextRole]} running…`
+              : `Run ${ROLE_LABEL[nextRole]}`}
           </button>
-          {baError ? (
+          {runError ? (
             <span className="foreman-modal__error" role="alert">
-              BA did not start: {baError}
+              {ROLE_LABEL[nextRole]} did not start: {runError}
             </span>
           ) : null}
         </div>
@@ -170,6 +189,9 @@ export function TicketModal({
               )}
             </section>
 
+            <ImplNotesSection notes={implNotes} />
+            <TestReportSection report={testReport} />
+
             <section className="foreman-modal__section">
               <h3 className="foreman-modal__section-name">
                 Open questions
@@ -195,6 +217,7 @@ export function TicketModal({
 
       <GateActions
         unansweredCount={unanswered}
+        designPassed={designPassed}
         disabledReason={malformed ? 'This ticket could not be read.' : null}
         busy={busy}
         onApprove={() => setGate('PASS')}

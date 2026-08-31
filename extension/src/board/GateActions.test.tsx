@@ -8,6 +8,7 @@ const noop = async () => true;
 function setup(over: Partial<Parameters<typeof GateActions>[0]> = {}) {
   const props = {
     unansweredCount: 0,
+    designPassed: false,
     disabledReason: null,
     busy: false,
     onApprove: vi.fn(noop),
@@ -87,5 +88,19 @@ describe('GateActions', () => {
     expect(screen.getByRole('button', { name: 'Send back to BA' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Waive…' })).toBeDisabled();
     expect(screen.getByTestId('gate-note')).toHaveTextContent('This ticket could not be read.');
+  });
+});
+
+describe('GateActions once the design gate is behind the ticket', () => {
+  it('offers only a send-back', () => {
+    setup({ designPassed: true });
+    expect(screen.queryByRole('button', { name: 'Approve design' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Waive…' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send back to BA' })).toBeInTheDocument();
+  });
+
+  it('says the gate has passed rather than offering to approve it again', () => {
+    setup({ designPassed: true });
+    expect(screen.getByTestId('gate-note')).toHaveTextContent('Design gate passed');
   });
 });

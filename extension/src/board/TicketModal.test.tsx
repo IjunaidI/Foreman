@@ -44,6 +44,21 @@ function backend(handlers: Record<string, (args: Record<string, unknown>) => unk
   return callBackendTool;
 }
 
+/** A record past the design gate, at `stage`. */
+function past(stage: 'dev' | 'qa' | 'review', over: Partial<TicketRecord> = {}): TicketRecord {
+  const base = rec();
+  return {
+    ...base,
+    ticket: {
+      ...base.ticket,
+      stage,
+      gates: { design: { verdict: 'PASS', at: '2026-09-01T00:00:00.000Z', by: 'auto' } },
+    },
+    requirements: { ...base.requirements!, completeness: 'complete', questions: [] },
+    ...over,
+  };
+}
+
 describe('TicketModal', () => {
   it('names the ticket and where it sits', async () => {
     backend({ get_ticket: () => rec() });
@@ -206,5 +221,73 @@ describe('TicketModal', () => {
     expect(await screen.findByText(/no provider configured/)).toBeInTheDocument();
     // And it goes back to being runnable, so a transient failure is recoverable.
     expect(await screen.findByRole('button', { name: 'Run BA' })).toBeEnabled();
+  });
+});
+
+describe('TicketModal — the back half of the pipeline', () => {
+  it('shows what the Engineer covered', async () => {
+    backend({ get_ticket: () => past('qa', { implNotes: { covers: ['AC-1', 'AC-2'] } }) });
+    render(<TicketModal id="FM-020" onClose={() => {}} onChanged={() => {}} />);
+
+    expect(await screen.findByText('Implementation')).toBeInTheDocument();
+    expect(screen.getByTestId('covers')).toHaveTextContent('AC-1');
+    expect(screen.getByTestId('covers')).toHaveTextContent('AC-2');
+  });
+
+  it('shows each test result over its evidence', async () => {
+    backend({
+      get_ticket: () => past('review', {
+        implNotes: { covers: ['AC-1'] },
+        testReport: {
+          verdict: 'PASS',
+          command: 'npm run test:run',
+          results: [{ id: 'AC-1', status: 'verified', evidence: 'export.test.ts:44' }],
+        },
+      }),
+    });
+    render(<TicketModal id="FM-021" onClose={() => {}} onChanged={() => {}} />);
+
+    expect(await screen.findByTestId('result-AC-1')).toHaveTextContent('export.test.ts:44');
+    expect(screen.getByTestId('test-command')).toHaveTextContent('npm run test:run');
+  });
+
+  it('offers Run Engineer at Dev and Run QA at QA, never both', async () => {
+    backend({ get_ticket: () => past('dev', { implNotes: null }) });
+    const { unmount } = render(<TicketModal id="FM-022" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByRole('button', { name: 'Run Engineer' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run QA' })).toBeNull();
+    unmount();
+
+    backend({ get_ticket: () => past('qa', { implNotes: { covers: ['AC-1'] } }) });
+    render(<TicketModal id="FM-023" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByRole('button', { name: 'Run QA' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run Engineer' })).toBeNull();
+  });
+
+  it('says a role is running and refuses a second click', async () => {
+    // sendPrompt never resolves here, which is what a real minutes-long run
+    // looks like from the click handler's point of view.
+    setForemanServices({
+      ai: {
+        callBackendTool: async (name: string) =>
+          name.endsWith('get_ticket') ? past('dev', { implNotes: null }) : {},
+        sendPrompt: () => new Promise(() => {}),
+      },
+    });
+    render(<TicketModal id="FM-024" onClose={() => {}} onChanged={() => {}} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Run Engineer' }));
+
+    const running = await screen.findByRole('button', { name: 'Engineer running…' });
+    expect(running).toBeDisabled();
+  });
+
+  it('drops the design-gate actions once the design gate has passed', async () => {
+    backend({ get_ticket: () => past('qa', { implNotes: { covers: ['AC-1'] } }) });
+    render(<TicketModal id="FM-025" onClose={() => {}} onChanged={() => {}} />);
+
+    expect(await screen.findByRole('button', { name: 'Send back to BA' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve design' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Waive…' })).toBeNull();
   });
 });

@@ -663,3 +663,49 @@
   display: flex;
   gap: var(--fm-gap-tight);
 }
+
+/* QA's per-criterion results. Same shape as an assumption over its basis: the
+   claim and the evidence for it are never shown apart. */
+.foreman-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-hair);
+  padding: var(--fm-gap-tight) 0;
+  border-top: var(--fm-rule);
+}
+
+.foreman-result__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--fm-gap-tight);
+}
+
+.foreman-result__id,
+.foreman-result__mark {
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+}
+
+.foreman-result__id { color: var(--nim-text-faint); }
+.foreman-result__mark { color: var(--nim-text-muted); }
+.foreman-result[data-status='verified'] .foreman-result__mark { color: var(--nim-success); }
+.foreman-result[data-status='failed'] .foreman-result__mark { color: var(--nim-error); }
+.foreman-result[data-status='not_verified'] .foreman-result__mark { color: var(--nim-warning); }
+
+.foreman-result__evidence {
+  margin: 0 0 0 calc(var(--fm-gap-card) * 2);
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--nim-text-muted);
+}
+
+/* Covered criterion ids, the QA command, the branch: all machine facts, so all
+   in the data face rather than the body serif. */
+.foreman-modal__covers,
+.foreman-modal__command,
+.foreman-modal__branch {
+  margin: 0 0 var(--fm-gap-tight);
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-text-muted);
+}
