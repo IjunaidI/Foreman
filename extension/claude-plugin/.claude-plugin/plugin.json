@@ -1,0 +1,9 @@
+{
+  "name": "foreman",
+  "version": "0.1.0",
+  "description": "Foreman pipeline roles. BA writes requirements through the Foreman store and cannot approve its own work.",
+  "author": {
+    "name": "Foreman"
+  },
+  "keywords": ["foreman", "pipeline", "requirements", "gate"]
+}

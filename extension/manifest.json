@@ -24,6 +24,12 @@
         "tooltip": "Run work through the BA, Dev, and QA pipeline with human gates."
       }
     ],
+    "claudePlugin": {
+      "path": "claude-plugin",
+      "displayName": "Foreman Roles",
+      "description": "The BA agent and the tool guard the design gate depends on.",
+      "enabledByDefault": true
+    },
     "themes": [
       {
         "id": "foreman-day",

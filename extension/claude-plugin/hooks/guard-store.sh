@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# PreToolUse guard shipped inside Foreman's Claude Code plugin.
+#
+# This is defence in depth, not the primary boundary. The primary boundary is
+# the `tools:` allowlist in agents/ba.md — an agent cannot call a tool it was
+# never granted. This exists because that allowlist binds only the subagent: a
+# main session that did the analysis itself would still hold every tool, and
+# could otherwise stamp its own gate or rewrite ticket.md by hand.
+set -uo pipefail
+
+payload="$(cat 2>/dev/null)"
+
+deny() {
+  python3 -c "
+import json, sys
+print(json.dumps({
+    'hookSpecificOutput': {
+        'hookEventName': 'PreToolUse',
+        'permissionDecision': 'deny',
+        'permissionDecisionReason': sys.argv[1],
+    }
+}))
+" "$1"
+  exit 0
+}
+
+field() {
+  printf '%s' "$payload" | python3 -c "
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print(''); raise SystemExit
+if sys.argv[1] == 'tool_name':
+    print(d.get('tool_name', '') or '')
+else:
+    print(d.get('tool_input', {}).get('file_path', '') or '')
+" "$1" 2>/dev/null
+}
+
+tool="$(field tool_name)"
+
+# The four human-only decisions. Matched by suffix because the host wraps tool
+# names in an MCP server prefix — see
+# docs/host-contracts/2026-09-01-ba-session-tools.md.
+case "$tool" in
+  *answer_question|*set_design_gate|*recall_ticket|*advance_stage)
+    deny "This is a human decision, not an agent's. Answering a question, setting the design gate, recalling a ticket, and advancing a stage are reserved for the person running Foreman."
+    ;;
+esac
+
+case "$tool" in
+  Edit|Write|NotebookEdit)
+    target="$(field file_path)"
+    case "$target" in
+      */.foreman/*|.foreman/*)
+        deny "Tickets are written through the Foreman store tools, never by editing .foreman/ directly. Use write_requirements or ask_question so the gate decision and derived stage stay correct."
+        ;;
+    esac
+    ;;
+esac
+
+exit 0
