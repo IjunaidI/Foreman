@@ -1,9 +1,9 @@
 # Foreman — Status
 
-**Updated:** 2026-08-31
-**Branch:** `main`, working tree clean — **unpushed commits pending** (`git log --oneline origin/main..HEAD`, then push)
-**Phase:** Plans 1, 2 and 3 complete. Next is Plan 4, the three roles — which is also where gate enforcement finally lands.
-**State:** 140 tests passing, both typechecks clean, all four graphify graphs built.
+**Updated:** 2026-09-01
+**Branch:** `plan-4-ba-headless-gate`, unmerged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
+**Phase:** Plans 1-3 complete. Plan 4 delivered BA and, at last, real gate enforcement. Engineer and QA remain.
+**State:** 178 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
 
@@ -29,7 +29,7 @@ record for the current work is
 ```bash
 nvm use 24                       # 24 everywhere; npm 10 on Node 22 fails to install
 cd ~/Documents/GitHub/Foreman
-npm run test:run                 # 140 tests, all passing (plain `npm test` watches)
+npm run test:run                 # 178 tests, all passing (plain `npm test` watches)
 npm run typecheck                # clean
 
 # Build the extension (from inside the Nimbalyst checkout)
@@ -92,7 +92,8 @@ were caught only by looking at the running app while tests were green.
 | 1 | Shell and brand layer | **complete** |
 | 2 | The store: backend module, `.foreman/`, tool contract, gate decision | **complete** |
 | 3 | The gate: ticket modal, answers, recall, intake | **complete** |
-| 4 | The three roles (BA / Engineer / QA) as native subagents | not started |
+| 4 | BA as a native subagent + the headless gate + enforcement | **complete** |
+| 4b | Engineer and QA as subagents | not started |
 | 5 | Session spawning, worktree per ticket | not started |
 | 6 | The QA loop | not started |
 
@@ -101,8 +102,11 @@ were caught only by looking at the running app while tests were green.
 - Plan 1: `docs/superpowers/plans/2026-08-29-foreman-shell-and-brand.md`
 - Plan 2: `docs/superpowers/plans/2026-08-30-foreman-store.md`
 - Plan 3: `docs/superpowers/plans/2026-08-31-foreman-ticket-modal.md`
+- Design for Plan 4: `docs/superpowers/specs/2026-08-31-foreman-ba-and-headless-gate-design.md`
+- Plan 4: `docs/superpowers/plans/2026-08-31-foreman-ba-headless-gate.md`
+- **Host contracts observed live: `docs/host-contracts/2026-09-01-ba-session-tools.md`** — read this before touching agent or tool names
 
-**140 tests, both typechecks clean.** Source layout:
+**178 tests, both typechecks clean.** Source layout:
 
 ```
 extension/src/
@@ -114,7 +118,10 @@ extension/src/
                       GateThreshold, Masthead, foremanClient, useTickets,
                       stages, transitions, types
                       + ForemanDialog, TicketModal, IntakeDialog, GateActions,
-                        CriterionRow, QuestionRow, useTicketDetail
+                        CriterionRow, QuestionRow, useTicketDetail,
+                        AssumptionRow, agentSession, agentTools
+  claude-plugin/      NEW — a plain Claude Code plugin: agents/ba.md (the
+                      allowlist), hooks/guard-store.sh (the deny), commands/ba.md
   styles/             tokens.css, board.css — all scoped to .foreman-root
 ```
 
@@ -154,55 +161,105 @@ One honest limit: focus does **not** return to the card when the decision moves
 the ticket to another column — the original DOM node is gone by then. Nothing to
 fix; worth knowing before someone files it as a bug.
 
+**Plan 4** (verified 2026-09-01): the `foreman:ba` subagent loads from the
+plugin and appears in a session's subagent list; the guard denies
+`set_design_gate` three ways — unpermitted, explicitly permitted via
+`--allowedTools`, and under `--dangerously-skip-permissions` — leaving
+`gates: {}` untouched every time, while `get_ticket` passes through; the modal
+renders an ASSUMPTIONS section with each inference over its italic basis, on an
+auto-advanced ticket showing `PASS auto`, with `Send back to BA` live as the
+recourse; `Run BA` appears on a ticket at BA and is absent once it has moved on.
+
+Also observed, and useful: BA behaved correctly when its tools were denied. It
+found a hand-written `FM-001` fixture in `STATUS.md`, recognised it was not
+ticket data, and refused to write requirements against it rather than inventing
+a ticket. It also declined to record a `blocked` verdict to paper over what was
+really a permissions failure. That is the "never invent" doctrine holding under
+pressure, which is the part hardest to test.
+
+**BA ran end to end and the ticket advanced unattended.** Given a one-sentence
+request, BA read the repo and wrote 28 acceptance criteria and 17 assumptions —
+every assumption citing a real `file:line` — asked **no** questions, claimed
+`completeness: complete`, and the store auto-advanced the ticket to Dev with
+`by: auto`. The board read `2 open · 0 at a gate`. That is the design's central
+claim demonstrated: most tickets reach Dev without stopping, with a full record
+of what was inferred.
+
+It also corrected the request. The ticket asserted "every change is a commit";
+BA found that nothing in `extension/` ever invokes git, recorded that as A-11,
+and derived a `dirty` flag requirement from it (A-12, A-13). Catching a false
+premise in the request is the behaviour the whole gate-by-exception design is
+betting on.
+
+Worth watching: 28 criteria for a one-sentence request is thorough to the point
+of being a tuning question, not a correctness one. If BA's output turns out to be
+consistently over-specified, the rubric in `agents/ba.md` is where to adjust it.
+
 ---
 
-## Next: Plan 4, the three roles
+## Next: Engineer and QA
 
-**Not started, and it carries the security gap.** BA / Engineer / QA as native
-Claude Code subagents, plus the two things that finally make the gate real:
+BA exists and the gate is enforced. What remains of the original roles plan:
 
-1. Role subagents whose `tools:` allowlists omit the four withheld tools.
-2. A `PreToolUse` hook denying those four names and `Edit`/`Write` on `.foreman/**`.
+- **Engineer** — implements against approved criteria on a branch in its own
+  worktree, writes implementation notes. Needs `write_impl_notes`, still unbuilt.
+- **QA** — generates tests mapped 1:1 to criteria, runs them, writes a test
+  report with a verdict. Needs `write_test_report`, still unbuilt. Spec says it
+  runs on Codex so Claude does not grade its own work.
+- **The QA loop** — bounded retries back to Engineer, then halt and surface.
 
-Also lands here, per the spec: the three agent-facing tools declared but never
-built — `ask_question`, `write_impl_notes`, `write_test_report`. Nothing calls
-them until agents exist.
+Both roles are additive to what Plan 4 built: another `agents/*.md` in the same
+plugin, another two tools on the same backend module. The guard already denies
+the withheld four regardless of which agent calls them, so the enforcement work
+does not repeat.
 
-The spec's testing section names the assertion Plan 4 must carry: **no role
-subagent's `tools:` allowlist contains any of the four withheld tools, and the
-`PreToolUse` deny-list names all four plus `.foreman/**`**. It must fail loudly
-if someone later grants `set_design_gate` to BA. Asserting on what
-`registerMcpTools` received proves nothing — every tool is registered.
+## What Plan 4 shipped
 
-## What Plan 3 shipped
+**The problem it actually fixed.** The design gate could not be skipped, no
+matter how BA was instructed, because the schema had no way to say "I inferred
+this". `RequirementsFile` gave BA two outlets — criteria and questions — and any
+unanswered question held the ticket. An honest BA would have stopped every
+ticket; a quiet one would have hidden its uncertainty.
 
-The gate is resolvable end to end: click a card, read the criteria, answer BA's
-questions, and approve, waive, or send back. Plus intake, so work can be put on
-the board without hand-writing a file.
+**The fix, taken from BMAD's headless mode:** *infer everything, ask nothing,
+but never invent.* Requirements now carry `assumptions[]`, each with a `basis`
+naming the evidence it rests on, and `completeness` is three-state
+(`complete` / `partial` / `blocked`). **`gateDecision` never consults
+assumptions** — an inference rides through and the ticket advances; only a real
+open question holds it. That one rule is what makes the gate fire by exception.
 
-```
-board/ForemanDialog.tsx    scrim + role=dialog + focus trap + Escape + focus return
-board/useTicketDetail.ts   one ticket: fetch, optimistic write, revert, refresh
-board/CriterionRow.tsx     status via effectiveStatus, never criterion.status
-board/QuestionRow.tsx      answered prose, or an input that saves on submit
-board/GateActions.tsx      approve / send back / waive + the reason prompt
-board/TicketModal.tsx      assembly, empty + malformed states
-board/IntakeDialog.tsx     title + details -> create_ticket
-```
+`basis` is Foreman's addition, not BMAD's. Under unattended advance nobody reads
+the criteria before Dev starts, so an assumption that cannot cite its evidence
+is a fabrication wearing a schema.
 
-**Two decisions taken during the plan that the spec left open:**
+**Safety comes from visibility, not from blocking.** BMAD is explicit that
+headless *"skips only the human picking from a menu — never the reviewers
+themselves"*. So the modal has an ASSUMPTIONS section showing each inference
+over its basis, and `Send back to BA` — which Plan 3 already built for both the
+held and already-advanced states — is the recourse.
 
-- **`Send back to BA` collects a reason, exactly like `Waive`.** The spec drew it
-  as a plain button, but `recallTicket` (`ticketStore.ts:240`) throws
-  `A recall needs a reason.` on blank input. A button that always fails is worse
-  than one that asks. Both share one reason prompt.
-- **The auto-advance annotation was already done.** The spec's decomposition
-  assigned it to Plan 3; Plan 2 had already shipped it at `board.css:272-281`.
-  Plan 3 mirrored those rules onto the modal header rather than rebuilding them.
+**Two things live verification caught that tests could not:**
 
-**Still deferred, deliberately:** artefact links and worktree info in the modal
-(agreed when the modal's scope was set); spawning the BA session on intake
-(intake writes the ticket, nothing runs — that is Plan 5).
+- **A plugin agent is namespaced.** `agents/ba.md` declaring `name: ba` inside
+  the `foreman` plugin registers as **`foreman:ba`**. A bare `ba` resolves to
+  nothing — and the failure is silent: the main session just does the work
+  itself, with every tool granted. Anything addressing the agent must use the
+  namespaced form.
+- **The allowlist grants capability; the permission layer still gates
+  execution.** A session with `--permission-mode acceptEdits` had BA's tools in
+  its allowlist and was still refused them. On the board this is indistinguishable
+  from a correctly-held gate, which is a trap worth remembering.
+
+**Backward compatible by construction.** `gateDecision` already held on
+`completeness !== 'complete'`, so legacy `needs_input` files keep holding with no
+migration. Every reader treats `assumptions` as optional, and
+`write_requirements` merges rather than clobbers — a BA re-run that only revises
+criteria must not erase what it previously inferred.
+
+**One bug fixed along the way.** `deriveStage` returned the *current* stage when
+a ticket had no design gate, so a ticket at Dev that lost its gate stayed at Dev.
+Unreachable before, because `recallTicket` (which sets the stage itself) was the
+only way to lose a gate post-advance. `askQuestion` made it reachable.
 
 ## Decisions locked
 
@@ -215,21 +272,46 @@ board/IntakeDialog.tsx     title + details -> create_ticket
 - **Tickets are files on disk.** `.foreman/<id>/`, one markdown file per role, committed. Git history is the audit trail.
 - **The backend module is the only writer** of `ticket.md`.
 
-## The one open security gap
+## The gate is enforced now — verified, not assumed
 
-**Nothing currently enforces the gate.** `callBackendTool` reaches only tools
-registered via `registerMcpTools`, so every tool must be registered — which means
-anything the panel can call, an agent can call. Registration is *not* a boundary.
+This was the largest open risk in the project and Plan 4 closed it.
 
 `WITHHELD_FROM_AGENTS` in `backend.ts` names the four tools no agent may call:
-`answer_question`, `set_design_gate`, `recall_ticket`, `advance_stage`. They are
-withheld only once the roles plan delivers both:
+`answer_question`, `set_design_gate`, `recall_ticket`, `advance_stage`. Both
+mechanisms the spec required now exist:
 
-1. Role subagents whose `tools:` allowlists omit them.
-2. A `PreToolUse` hook denying those four names and `Edit`/`Write` on `.foreman/**`.
+1. **The allowlist.** `extension/claude-plugin/agents/ba.md` grants BA four MCP
+   tools plus `Read`/`Grep`/`Glob`. It grants none of the withheld four, and no
+   `Edit`, `Write`, or `Bash` — BA is read-only on source per spec section 4.
+2. **The `PreToolUse` guard.** `extension/claude-plugin/hooks/guard-store.sh`
+   denies the four by name suffix and denies `Edit`/`Write` into `.foreman/**`.
 
-Until then any session could approve its own gate or edit `ticket.md` directly.
-**This is the most important thing Plan 4 must deliver and should not slip past it.**
+`claudePlugin` in the manifest hands the directory to the Claude CLI as
+`--plugin-dir`, which is what loads `agents/` and `hooks/` at all.
+
+**Verified against a live session on 2026-09-01, three ways:**
+
+| Attempt | Result |
+|---|---|
+| `set_design_gate`, no explicit permission | denied; `gates: {}` unchanged |
+| `set_design_gate` with `--allowedTools` granting it | **denied** — the hook overrides an explicit allow |
+| `set_design_gate` under `--dangerously-skip-permissions` | **denied** — the flag drops Nimbalyst's own permission hook, not plugin hooks |
+| `get_ticket` (a granted tool) | allowed, as it must be or BA cannot work |
+
+That third row answers the question the design could not settle from source, and
+it was the one that mattered: Nimbalyst passes `--dangerously-skip-permissions`
+in any workspace trusted as `allow-all`, which is most real workspaces.
+
+A structural test (`extension/src/claudePlugin.test.ts`) asserts the allowlist
+contains none of `WITHHELD_FROM_AGENTS` and that the guard names all four. It
+fails loudly if someone later grants `set_design_gate` to BA.
+
+**What is still open, and it is a real hole:** enforcement is **fail-open** by
+deliberate choice. On a Claude CLI older than 2.1.142, `--plugin-dir` is
+unsupported and Nimbalyst skips extension plugins with only a console warning
+(`ClaudeCliSessionLauncher.ts:107-113`). BA would then run with no allowlist and
+no guard, and the board would look entirely normal. This machine is on 2.1.228.
+Nothing checks at runtime.
 
 ## Known constraints
 
@@ -241,8 +323,8 @@ Until then any session could approve its own gate or edit `ticket.md` directly.
 ## Still to do, carried over
 
 - **The host patch for launching into Foreman is NOT done.** Design is settled and the change is one line — the predicate at `App.tsx:921` currently reads `getPanelById(panelId)?.placement === 'sidebar'`; allowing `'fullscreen'` is the whole edit. It needs a `host-patches/` directory with the diff and a `CHANGELOG.md` for reapplication after upstream updates. Independent of every plan; can land any time.
-- **Three agent-facing tools are declared in the design but not built**: `ask_question`, `write_impl_notes`, `write_test_report`. Nothing calls them until agents exist, so they land with Plan 4.
-- **Nothing is pushed.** Plans 1-3 are all merged into local `main` and have never reached the remote.
+- **Two agent-facing tools remain unbuilt**: `write_impl_notes` and `write_test_report`. `ask_question` shipped with Plan 4. The other two land with Engineer and QA.
+- **Nothing is pushed, ever.** Plans 1-3 are merged into local `main`; Plan 4 is on `plan-4-ba-headless-gate`, unmerged. None of it has reached the remote. A previous session's auto-mode classifier blocked `git push` outright — if that recurs, push from a terminal rather than fighting it.
 
 ## Environment gotchas found the hard way
 
@@ -259,6 +341,13 @@ Until then any session could approve its own gate or edit `ticket.md` directly.
 
 - **Foreman is probably NOT in the built-in trust domain.** Earlier notes (and spec A8) said the symlink into `packages/extensions/` gets built-in trust with auto-granted backend modules. `isBuiltinExtensionPath` compares against the resolved real path, which for our symlink is `~/Documents/GitHub/Foreman/extension` — outside the builtin dir. The module started anyway once `enablement.default` was valid, so this was never actually resolved. **Treat A8's auto-grant claim as unverified.**
 - **`host.d.ts` was wrong once already.** `storage.get` is synchronous, not a promise, and the tests mocked the same wrong shape so they passed while the panel crashed. **When adding a member, copy the real signature from `packages/extension-sdk/src/types/panel.ts` rather than inferring it.**
+- **Never guess an agent or tool name either.** Plan 4 added
+  `docs/host-contracts/2026-09-01-ba-session-tools.md` for exactly this: the MCP
+  tool names (`mcp__nimbalyst-foreman__foreman_<tool>`) and the subagent's
+  registered name (`foreman:ba`, not `ba`) were both observed from a running
+  session. The subagent name in particular fails **silently** — a bare `ba`
+  resolves to nothing and the main session quietly does the work with every tool
+  granted. Re-verify after any Nimbalyst or Claude CLI upgrade.
 
 ## Project skills and hooks (`.claude/`)
 
@@ -366,3 +455,4 @@ comes from graphify's **git** `post-commit` hook. It misled me once.
 - `README.md` carried an uncommitted edit predating this work ("A new beginning" vs the original "A one-stop solution for all problems"), swept into commit `ca67ac0` by a `git add -A`. Revert it out if it should stand alone.
 - The app's theme was switched to Foreman Day during verification. Change it back in the theme picker if you want monokai.
 - Test tickets seeded into `~/Documents/GitHub/CCAR-P/.foreman/` during verification were removed; that repo's `git status` is clean.
+- **CCAR-P and the Nimbalyst Tutorial directory cannot be used as a CLI working directory** from an agent shell — both return `Operation not permitted` on listing, and `claude -p` with either as cwd dies with `EPERM`. Plan 4's BA verification ran with the Foreman repo as cwd and the store pointed at CCAR-P's workspace. Worth knowing before losing an hour to it.
