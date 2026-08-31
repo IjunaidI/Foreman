@@ -2,6 +2,7 @@ import { ForemanDialog } from './ForemanDialog';
 import { GateStamp } from './GateStamp';
 import { CriterionRow } from './CriterionRow';
 import { QuestionRow } from './QuestionRow';
+import { AssumptionRow } from './AssumptionRow';
 import { GateActions } from './GateActions';
 import { useTicketDetail } from './useTicketDetail';
 import { STAGES } from './stages';
@@ -54,6 +55,11 @@ export function TicketModal({
   const gate = ticket.gates?.verdict ?? ticket.gates?.design;
   const criteria = requirements?.criteria ?? [];
   const questions = requirements?.questions ?? [];
+  const assumptions = requirements?.assumptions ?? [];
+  // BA's own sentence, not the generic hold message. "BA could not determine
+  // what this is for" tells you the state; this tells you what to fix.
+  const blockedReason =
+    requirements?.completeness === 'blocked' ? requirements.reason?.trim() : undefined;
   const unanswered = questions.filter((q) => q.answer === null || q.answer === undefined).length;
   const retry = ticket.retry ?? { attempt: 0, limit: 3 };
 
@@ -87,6 +93,10 @@ export function TicketModal({
           </p>
         ) : (
           <>
+            {blockedReason ? (
+              <p className="foreman-modal__blocked" role="status">{blockedReason}</p>
+            ) : null}
+
             <section className="foreman-modal__section">
               <h3 className="foreman-modal__section-name">Summary</h3>
               {summary.trim() ? (
@@ -108,6 +118,20 @@ export function TicketModal({
               ) : (
                 <ul className="foreman-modal__list">
                   {criteria.map((c) => <CriterionRow key={c.id} criterion={c} />)}
+                </ul>
+              )}
+            </section>
+
+            <section className="foreman-modal__section">
+              <h3 className="foreman-modal__section-name">
+                Assumptions
+                <span className="foreman-modal__count">{assumptions.length}</span>
+              </h3>
+              {assumptions.length === 0 ? (
+                <p className="foreman-modal__empty">BA recorded no assumptions.</p>
+              ) : (
+                <ul className="foreman-modal__list">
+                  {assumptions.map((a) => <AssumptionRow key={a.id} assumption={a} />)}
                 </ul>
               )}
             </section>

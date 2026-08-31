@@ -613,3 +613,48 @@
 .foreman-masthead__tally {
   margin-left: auto;
 }
+
+/* An assumption is the whole post-hoc review surface for a ticket that advanced
+   unattended, so the basis is shown, never hidden behind a hover. */
+.foreman-assumption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-hair);
+  padding: var(--fm-gap-tight) 0;
+  border-top: var(--fm-rule);
+}
+
+.foreman-assumption__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--fm-gap-tight);
+}
+
+.foreman-assumption__id {
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-text-faint);
+}
+
+.foreman-assumption__text {
+  font-size: 0.8125rem;
+}
+
+.foreman-assumption__basis {
+  margin: 0 0 0 calc(var(--fm-gap-card) * 2);
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--nim-text-muted);
+}
+
+/* BA could not tell what the ticket was for. Stated at the top, because it is
+   the only thing worth reading on this ticket until it is fixed. */
+.foreman-modal__blocked {
+  margin: 0;
+  padding: var(--fm-gap-tight) var(--fm-gap-card);
+  font-size: 0.8125rem;
+  color: var(--nim-text);
+  background: var(--nim-bg-tertiary);
+  border-left: 3px solid var(--nim-warning);
+  border-radius: var(--fm-radius);
+}

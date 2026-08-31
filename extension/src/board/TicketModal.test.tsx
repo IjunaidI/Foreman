@@ -108,4 +108,37 @@ describe('TicketModal', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Close ticket' }));
     expect(onClose).toHaveBeenCalled();
   });
+  it('shows what BA assumed, with the evidence it rests on', async () => {
+    const withAssumptions = rec();
+    withAssumptions.requirements!.assumptions = [
+      { id: 'A-1', text: 'Export writes UTF-8', basis: 'every writer in src/store uses utf8' },
+    ];
+    backend({ get_ticket: () => withAssumptions });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByTestId('assumption-A-1')).toHaveTextContent('Export writes UTF-8');
+    expect(screen.getByTestId('assumption-A-1')).toHaveTextContent('every writer in src/store uses utf8');
+  });
+
+  it('says so plainly when BA assumed nothing', async () => {
+    backend({ get_ticket: () => rec() });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByText('BA recorded no assumptions.')).toBeInTheDocument();
+  });
+
+  it('shows why BA blocked the ticket, not just that it did', async () => {
+    const blocked = rec();
+    blocked.requirements!.completeness = 'blocked';
+    blocked.requirements!.reason = 'The request names no system to export from.';
+    backend({ get_ticket: () => blocked });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByText('The request names no system to export from.')).toBeInTheDocument();
+  });
+
+  it('opens a ticket written before assumptions existed without throwing', async () => {
+    const legacy = rec();
+    delete (legacy.requirements as unknown as Record<string, unknown>).assumptions;
+    backend({ get_ticket: () => legacy });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByRole('heading', { name: 'Retry bounded QA loop' })).toBeInTheDocument();
+  });
 });
