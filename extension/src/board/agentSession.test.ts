@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { runBA, startBA, isBARunning } from './agentSession';
+import { runBA, startBA, isBARunning, runRole, startRole, isRoleRunning } from './agentSession';
 import { setForemanServices, ForemanBackendUnavailable } from './foremanClient';
 
 beforeEach(() => setForemanServices(null));
@@ -130,5 +130,76 @@ describe('agentSession', () => {
     expect(startBA('FM-004', onError)).toBe(true);
     await vi.waitFor(() => expect(onError).toHaveBeenCalled());
     expect(isBARunning('FM-004')).toBe(false);
+  });
+});
+
+describe('startRole', () => {
+  it('spawns every role on the subscription CLI, never the metered API', async () => {
+    const sendPrompt = withAI();
+    await runRole('engineer', 'FM-001');
+    await runRole('qa', 'FM-001');
+    expect(sendPrompt.mock.calls[0][0].provider).toBe('claude-code');
+    expect(sendPrompt.mock.calls[1][0].provider).toBe('claude-code');
+  });
+
+  it('addresses each subagent by its namespaced name', async () => {
+    // A bare `engineer` resolves to nothing and the main session does the work
+    // with every tool granted. The failure is silent, so it is asserted here.
+    const sendPrompt = withAI();
+    await runRole('engineer', 'FM-001');
+    expect(sendPrompt.mock.calls[0][0].prompt).toContain('foreman:engineer');
+    await runRole('qa', 'FM-002');
+    expect(sendPrompt.mock.calls[1][0].prompt).toContain('foreman:qa');
+  });
+
+  it('refuses a second run of the same role on the same ticket', async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    const sendPrompt = vi.fn(async (_o: PromptOptions) => {
+      await gate;
+      return { sessionId: 's1', response: '' };
+    });
+    setForemanServices({ ai: { callBackendTool: async () => ({}), sendPrompt } });
+
+    expect(startRole('qa', 'FM-010', () => {})).toBe(true);
+    expect(startRole('qa', 'FM-010', () => {})).toBe(false);
+    expect(sendPrompt).toHaveBeenCalledTimes(1);
+
+    release!();
+    await vi.waitFor(() => expect(isRoleRunning('qa', 'FM-010')).toBe(false));
+  });
+
+  // The roles are independent: Engineer running must not block QA on the same
+  // ticket, and neither blocks the same role on another ticket.
+  it('keeps roles and tickets independent', async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    const sendPrompt = vi.fn(async (_o: PromptOptions) => {
+      await gate;
+      return { sessionId: 's1', response: '' };
+    });
+    setForemanServices({ ai: { callBackendTool: async () => ({}), sendPrompt } });
+
+    expect(startRole('engineer', 'FM-011', () => {})).toBe(true);
+    expect(startRole('qa', 'FM-011', () => {})).toBe(true);
+    expect(startRole('engineer', 'FM-012', () => {})).toBe(true);
+    expect(sendPrompt).toHaveBeenCalledTimes(3);
+
+    release!();
+    await vi.waitFor(() => expect(isRoleRunning('engineer', 'FM-011')).toBe(false));
+  });
+
+  it('clears the mark when a run fails, so it can be retried', async () => {
+    setForemanServices({
+      ai: {
+        callBackendTool: async () => ({}),
+        sendPrompt: async (_o: PromptOptions) => { throw new Error('no session'); },
+      },
+    });
+    const onError = vi.fn();
+
+    expect(startRole('engineer', 'FM-013', onError)).toBe(true);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('no session'));
+    expect(isRoleRunning('engineer', 'FM-013')).toBe(false);
   });
 });
