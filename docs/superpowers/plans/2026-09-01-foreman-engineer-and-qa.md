@@ -1320,6 +1320,16 @@ describe('the role boundary between agents', () => {
   });
 });
 
+describe('the guard on QA', () => {
+  // Task 1 established that agent_type carries the namespaced agent name for a
+  // subagent call and is absent for the main session.
+  it('scopes QA writes by the calling agent', () => {
+    const script = read('hooks/guard-store.sh');
+    expect(script).toContain('agent_type');
+    expect(script).toContain('foreman:qa');
+  });
+});
+
 describe('the guard on Bash', () => {
   it('is wired to the Bash surface', () => {
     const hooks = JSON.parse(read('hooks/hooks.json')) as {
@@ -1494,7 +1504,7 @@ You do not write anything under `.foreman/` by hand.
 
 Both new agents have `Bash`, which makes the hole STATUS already flags a live one: `guard-store.sh` matches only `Edit|Write|NotebookEdit`, so a heredoc into `.foreman/` walks straight through.
 
-In `extension/claude-plugin/hooks/guard-store.sh`, extend `field()` to read a command, then add a `Bash` case. Replace the `field()` body's else-branch with a three-way:
+In `extension/claude-plugin/hooks/guard-store.sh`, first generalise `field()` so it can read any `tool_input` key by name as well as the two top-level keys this task needs. Replace the whole function with:
 
 ```bash
 field() {
@@ -1505,15 +1515,15 @@ try:
 except Exception:
     print(''); raise SystemExit
 key = sys.argv[1]
-if key == 'tool_name':
-    print(d.get('tool_name', '') or '')
+if key in ('tool_name', 'agent_type'):
+    print(d.get(key, '') or '')
 else:
     print(d.get('tool_input', {}).get(key, '') or '')
 " "$1" 2>/dev/null
 }
 ```
 
-and change the existing call `field file_path` to stay as it is — it now reads the `file_path` key by name. Then add, after the `Edit|Write|NotebookEdit` case:
+The existing `field file_path` call still works — it now reads that key by name. Then add, after the `Edit|Write|NotebookEdit` case:
 
 ```bash
 # Engineer and QA both hold Bash, which routes around the file-path rule above:
@@ -1548,7 +1558,38 @@ Then add the matcher in `extension/claude-plugin/hooks/hooks.json`, as a third e
       }
 ```
 
-**If Task 1 Step 3 found the payload names the calling subagent**, add one more rule here using the key it found — deny `Write` from the QA agent to any path outside the project's test directories. If it did not, skip this and make sure STATUS records the residual risk in Task 10.
+**Task 1 settled this: the payload does name the caller.** `agent_type` carries the namespaced agent name (`foreman:qa`) for a subagent call and is *absent* for a main-session call, so a rule keyed on it fires for exactly one role. Add it — this is what makes "QA does not edit the code it is testing" structural rather than a line in a prompt.
+
+`field()` already reads `agent_type` after the rewrite above. Add, after the Bash case:
+
+```bash
+# QA writes tests; it does not write the code those tests judge. Keyed on
+# agent_type, which the host sets to the namespaced agent name for a subagent
+# call and omits entirely for the main session — so this fires for exactly one
+# role and nothing else. Observed 2026-09-01, see
+# docs/host-contracts/2026-09-01-codex-and-subagent-identity.md.
+#
+# The path patterns are a convention, not a proof: a project that keeps tests
+# somewhere unusual will see a legitimate write denied. That is the safe
+# direction to be wrong — the deny is loud, and QA marks the criterion
+# not_verified rather than silently patching the source.
+if [ "$(field agent_type)" = "foreman:qa" ]; then
+  case "$tool" in
+    Write|Edit|NotebookEdit)
+      target="$(field file_path)"
+      case "$target" in
+        *.test.*|*.spec.*|*_test.*|*test_*|*/test/*|*/tests/*|*/__tests__/*|*/spec/*)
+          ;;
+        *)
+          deny "QA writes tests, not the code under test. This path does not look like a test file. If a criterion cannot be checked without changing source, that is a failed or not_verified result — report it, do not fix it."
+          ;;
+      esac
+      ;;
+  esac
+fi
+```
+
+Note this runs *after* the `.foreman/` rules, so a QA write into the store is still denied by the earlier, blunter rule regardless of path shape.
 
 - [ ] **Step 7: Pipe-test the guard against real payloads**
 
@@ -1565,9 +1606,18 @@ echo '{"tool_name":"mcp__nimbalyst-foreman__foreman_set_design_gate","tool_input
 echo '{"tool_name":"Bash","tool_input":{"command":"npm run test:run"}}' | "$G"
 # Allowed: a granted store tool
 echo '{"tool_name":"mcp__nimbalyst-foreman__foreman_write_test_report","tool_input":{}}' | "$G"
+
+# Denied: QA writing source
+echo '{"tool_name":"Write","agent_type":"foreman:qa","tool_input":{"file_path":"/r/src/export.ts"}}' | "$G"
+# Allowed: QA writing a test
+echo '{"tool_name":"Write","agent_type":"foreman:qa","tool_input":{"file_path":"/r/src/export.test.ts"}}' | "$G"
+# Allowed: Engineer writing source — the rule is keyed to QA alone
+echo '{"tool_name":"Write","agent_type":"foreman:engineer","tool_input":{"file_path":"/r/src/export.ts"}}' | "$G"
+# Allowed: the main session, which sends no agent_type at all
+echo '{"tool_name":"Write","tool_input":{"file_path":"/r/src/export.ts"}}' | "$G"
 ```
 
-Expected: the first two print a JSON object containing `"permissionDecision": "deny"`; the last two print nothing and exit 0.
+Expected: three denies — the heredoc, the withheld tool, and QA writing source — each printing a JSON object containing `"permissionDecision": "deny"`. Every other line prints nothing and exits 0. The last two matter as much as the denies: a rule that also caught Engineer or the main session would be wrong.
 
 - [ ] **Step 8: Write the two commands**
 
@@ -1613,7 +1663,7 @@ and the per-criterion results.
 npm run typecheck && npm run test:run
 ```
 
-Expected: typecheck clean, every previous test still passing plus this task's 12.
+Expected: typecheck clean, every previous test still passing plus this task's 13.
 
 - [ ] **Step 10: Commit**
 
