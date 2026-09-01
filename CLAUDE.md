@@ -4,6 +4,11 @@ Desktop tool that drives Claude Code, on a Max subscription, through a gated
 **BA → Engineer → QA** pipeline with a shared memory layer carrying context
 between agent sessions.
 
+**Who it is for (Rev 3, 2026-09-02):** a non-technical person building something
+solid by describing what they want and watching it move through Planning,
+Building and Checking. The default path from request to shipped code is
+unattended. See spec amendments A11–A15 before adding any human step.
+
 ## What Foreman is, structurally
 
 Foreman is a **private, closed-source Nimbalyst extension** (`com.foreman`).
@@ -46,6 +51,10 @@ designed around, not fought.
 8. **Silence never advances a ticket.** Auto-advance past the design gate
    requires an explicit `completeness: complete` from BA. A missing field holds
    the ticket, because the failure being guarded against is BA not asking.
+9. **Friction is a defect.** Every stop for a human, every selector, every
+   confirmation is by exception and needs a written reason in the spec that
+   adds it (A11). BA decides effort; the person never picks (A12). A strong
+   recorded assumption beats a question.
 
 ## Repo layout
 
@@ -104,7 +113,9 @@ font field.
 - `nimbalyst-memory` engine — hybrid retrieval, embedders, facts, MCP server,
   already tested. Foreman builds only the typed-handoff layer on top.
 - `playwright` extension — test execution surface for the QA stage.
-- `planning` extension — session spawning with worktree and model inheritance.
+- The `planning` extension was the candidate for worktree spawning. It is not
+  used: `sendPrompt` has no working-directory option, so the backend module
+  manages worktrees itself (A13).
 
 ## Licensing
 

@@ -2,7 +2,7 @@
 
 **Updated:** 2026-09-02
 **Branch:** `main`, working tree clean, Plan 4b merged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
-**Phase:** Plans 1-4b complete. The pipeline runs end to end: Intake → BA → Dev → QA → Review, every stage derived from evidence on disk. Plans 5 (worktrees) and 6 (the QA loop) remain.
+**Phase:** Plans 1-4b complete. The pipeline runs end to end: Intake → BA → Dev → QA → Review, every stage derived from evidence on disk. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plans 5 and 6 are folded into 8 and 9. Plan 7 is the next thing to build.
 **State:** 261 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
@@ -28,7 +28,9 @@ record for the current work is
    what a `PreToolUse` payload knows about its caller.
 4. Read "Two shape bugs found by agents working a real ticket" before adding any
    agent-facing tool. It is the most transferable lesson in this file.
-5. Skim "Next: the QA loop and worktrees" — that is where the work resumes.
+5. Read spec amendments **A11–A15** in `docs/spec/foreman-rev2.md`, then
+   "Next: Rev 3" below. That is where the work resumes. Do not build toward
+   the old Plan 5 / Plan 6 descriptions — they are superseded.
 
 **Get running:**
 
@@ -100,8 +102,12 @@ were caught only by looking at the running app while tests were green.
 | 3 | The gate: ticket modal, answers, recall, intake | **complete** |
 | 4 | BA as a native subagent + the headless gate + enforcement | **complete** |
 | 4b | Engineer and QA as subagents + the verdict gate | **complete** |
-| 5 | Session spawning, worktree per ticket | not started |
-| 6 | The QA loop | not started |
+| 5 | Session spawning, worktree per ticket | **folded into 8** |
+| 6 | The QA loop | **folded into 8 and 9** |
+| 7 | Right-sizing: BA decides effort, every role scales to it | spec written, awaiting review |
+| 8 | Autopilot on worktrees: chaining, refresh, live feed, retry loop | not started |
+| 9 | Ship: sync with main, re-check, squash merge, push | not started |
+| 10 | The face: plain language, restructured ticket, visual pass | not started |
 
 - Spec of record: `docs/spec/foreman-rev2.md` (amendments A1–A10)
 - Design for plans 2–3: `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`
@@ -111,6 +117,8 @@ were caught only by looking at the running app while tests were green.
 - Design for Plan 4: `docs/superpowers/specs/2026-08-31-foreman-ba-and-headless-gate-design.md`
 - Plan 4: `docs/superpowers/plans/2026-08-31-foreman-ba-headless-gate.md`
 - Plan 4b: `docs/superpowers/plans/2026-09-01-foreman-engineer-and-qa.md`
+- **Rev 3 direction: `docs/spec/foreman-rev2.md` amendments A11–A15**
+- Design for Plan 7: `docs/superpowers/specs/2026-09-02-foreman-right-sizing-design.md`
 - **Why QA is not on Codex: `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md`**
 - **Host contracts observed live: `docs/host-contracts/2026-09-01-ba-session-tools.md`** — read this before touching agent or tool names
 
@@ -354,16 +362,29 @@ answer for you. `write_impl_notes` validated its input from the start and was
 fine; `write_requirements` did not and produced a ticket that looked healthy on
 the board and was unworkable underneath.
 
-## Next: the QA loop and worktrees
+## Next: Rev 3
 
-**Nothing is in progress. The tree is clean.** Plans 5 and 6 remain:
+**Nothing is in progress. The tree is clean.** The direction is amendments
+A11–A15; the order is 7 → 8 → 9 → 10.
 
-- **Plan 5 — session spawning with a worktree per ticket.** Engineer currently
-  works in the open workspace; `impl-notes.branch` is optional and unused.
-- **Plan 6 — the QA loop.** A non-passing verdict holds at QA and surfaces;
-  nothing routes it back to Engineer, and `retry.attempt` is never incremented.
-  A human override on the verdict gate belongs here too — the only recourse at
-  QA today is `Send back to BA`, which clears both gates.
+Why the redirect, in one paragraph: a real "update readme" ticket produced 26
+criteria and 12 assumptions, nothing moved between stages without a click in
+the modal, the board never refreshed while agents wrote, there was no way to
+see what an agent was doing, and nothing ever reached git. The audience is a
+non-technical person, so every one of those is a defect, not a tuning question.
+
+- **Plan 7 — Right-sizing.** BA records `effort`; caps enforced in the store;
+  every rubric scales. Small, mostly prompt work, and it shortens every later
+  live run.
+- **Plan 8 — Autopilot on worktrees.** Worktree and branch per ticket, roles
+  chain, the board polls while anything runs, a `get_run_log` tool tails the CLI
+  transcript for a live feed, commits on the branch, the QA-fail retry loop.
+- **Plan 9 — Ship.** Sync against main, conflict resolution by Engineer, fast
+  re-check by recorded command with full QA as fallback, squash merge, push,
+  re-sync of other Ready tickets, the auto-ship toggle, no-git and no-remote.
+- **Plan 10 — The face.** Requests · Planning · Building · Checking · Ready,
+  the ticket restructured so what is happening and what needs you come first,
+  live state on cards, single-box intake, a visual pass with directions to pick.
 
 **What you get for free, and must not re-litigate:**
 
@@ -494,7 +515,7 @@ Nothing checks at runtime.
 
 - **The host patch for launching into Foreman is NOT done.** Design is settled and the change is one line — the predicate at `App.tsx:921` currently reads `getPanelById(panelId)?.placement === 'sidebar'`; allowing `'fullscreen'` is the whole edit. It needs a `host-patches/` directory with the diff and a `CHANGELOG.md` for reapplication after upstream updates. Independent of every plan; can land any time.
 - **Nothing is pushed, ever.** Plans 1-4b are all merged into local `main`; not one commit has reached the remote. This is the single most important thing to do first — every plan's work exists on one machine only. A previous session's auto-mode classifier blocked `git push` outright, twice; push from a terminal rather than fighting it.
-- **The board still does not watch the filesystem**, and agents now write during a session. Engineer and QA both change `.foreman/` from outside the panel, so the board is stale until something reloads it — and with no error banner there is no Retry button. This mattered less when only the modal wrote; it matters now.
+- **The board still does not watch the filesystem**, and agents now write during a session. Engineer and QA both change `.foreman/` from outside the panel, so the board is stale until something reloads it. **Plan 8 fixes this** (poll while anything is in flight); do not fix it separately.
 
 ## Environment gotchas found the hard way
 

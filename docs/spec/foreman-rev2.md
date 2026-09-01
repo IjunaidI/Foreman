@@ -243,3 +243,105 @@ ticket. A human can override either way, and `recall_ticket` pulls back a
 ticket that already advanced.
 
 Full design: `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`
+
+---
+
+# Rev 3 direction — decided 2026-09-02
+
+These supersede §4 and any amendment above where they conflict. They are
+product decisions, not audit findings, and they were taken after running real
+tickets through the Plan 4b pipeline. **A future session that finds itself
+adding a human step, a selector, a confirmation, or a jargon label should read
+A11 first and justify the addition against it in writing.**
+
+## A11. The audience is non-technical, and the default is unattended
+
+Foreman is for a person who is not an engineer, building something solid by
+describing what they want and watching it move through Planning, Building and
+Checking with the feeling that it is under control. Two consequences:
+
+- **Friction is a defect.** The path from a typed request to shipped code is
+  unattended by default. Every stop for a human is by exception and needs a
+  reason recorded in the spec that introduces it. A10 already says this for the
+  design gate; A11 says it for the whole pipeline.
+- **A strong recorded assumption beats a question.** BA decides and writes its
+  basis down; it asks only for intent it genuinely cannot read from the request
+  or the repository. The post-hoc review surface (the assumptions section) is
+  the safety, not the question.
+
+What was true before and stays true: silence never advances a ticket (A10),
+`NOT_VERIFIED` is never a silent pass, the store recomputes verdicts from
+evidence, and agents never set human gates. None of that is friction — it is
+what makes the unattended path trustworthy.
+
+## A12. Effort is decided by BA, and every role scales to it
+
+BA's first act on a ticket is to size it: `small`, `standard`, or `full`. The
+person never picks. Every ticket still walks Planning → Building → Checking,
+because the audience's sense of control comes from watching that happen; the
+effort sets how *deep* each role goes, not which roles run.
+
+- `small` — one coherent change a person could describe in a sentence and check
+  by looking: copy, docs, config, a rename. A handful of criteria, no questions,
+  QA verifies by inspection and existing checks.
+- `standard` — one feature with a testable behaviour touching a few files.
+  Capped criteria and assumptions; QA writes tests one-for-one.
+- `full` — a new subsystem, several features, anything touching the data model
+  or auth, anything where a wrong assumption costs a day. Today's behaviour.
+
+Caps are enforced in the store, not only in the prompt (the lesson of the two
+shape bugs): a declared effort that the criteria count does not fit is raised to
+the smallest that does, so the label on the card is always honest.
+
+Design: `docs/superpowers/specs/2026-09-02-foreman-right-sizing-design.md` (Plan 7).
+
+## A13. A worktree per ticket, and the pipeline ends with a ship
+
+**Supersedes §4 steps 4 and 6, and folds Plans 5 and 6 into Plans 8 and 9.**
+
+- When a ticket enters Building the backend module creates branch
+  `foreman/<id>` and a worktree outside the workspace and records both on the
+  ticket. Engineer and QA work there; the guard denies them writes anywhere
+  else. The workspace the person is looking at never changes under them, and
+  several tickets can be in flight at once.
+- Roles chain unattended, the board refreshes while anything runs, and the
+  ticket shows a live activity feed tailed from the Claude CLI transcript
+  (`~/.claude/projects/<escaped cwd>/<session>.jsonl`, whose first line carries
+  the exact prompt Foreman sent — verified on the FM-001 Engineer run).
+- A QA pass leaves the branch green. At Ready, Foreman syncs the branch against
+  the latest main: if main moved, it merges main in, an Engineer session
+  resolves any conflict, and the ticket is re-checked — fast path is the command
+  QA recorded, fallback is a full QA run — before it is shippable again. The
+  ticket records which main commit it was last checked against, so staleness is
+  derived, not assumed. Every other Ready ticket is re-synced after each ship.
+- **Ship** squash-merges to main, one commit per ticket, pushes, and removes the
+  worktree and branch. One button by default; a per-project toggle makes it
+  automatic on a fresh PASS. Projects with no git or no remote are handled, not
+  refused.
+- The host's `sendPrompt` has no working-directory option, so the backend module
+  manages worktrees itself and the prompt hands the agent its path. The
+  `planning` extension was the earlier candidate for this and is no longer
+  needed.
+
+Two known costs: a worktree has no `node_modules`, so a ticket's first build
+installs; and the person cannot try a feature in their running app until it
+ships. A "run this ticket's version" affordance is deferred to the UI plan.
+
+Plan 8 (autopilot on worktrees) and Plan 9 (ship) each get their own design.
+
+## A14. Plain language on every surface
+
+Columns read Requests · Planning · Building · Checking · Ready. Criteria are
+"What done looks like"; assumptions are "What Foreman decided for you"; the
+activity feed says "Editing README.md", never a tool name. Intake is one box.
+The stage ids, gate ids, and role names in code and on disk do not change — the
+files are the audit trail and the code is the domain model; only the labels a
+person reads change. The manila-and-indigo identity and the stamp stay.
+
+Plan 10 (the face) gets its own design, with visual directions to choose from.
+
+## A15. Order of work
+
+7 Right-sizing → 8 Autopilot on worktrees → 9 Ship → 10 The face. Plan 7 is
+first because it is small and makes every later live run shorter; Plan 10 is
+last because it restyles surfaces the other three create.

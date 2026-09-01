@@ -99,7 +99,7 @@ export interface ImplNotesFile {
    * criterion nobody wrote.
    */
   covers: string[];
-  /** The branch the work sits on. Optional until worktrees land (Plan 5). */
+  /** The branch the work sits on. Optional until worktrees land (Plan 8, spec A13). */
   branch?: string;
   [key: string]: unknown;
 }
