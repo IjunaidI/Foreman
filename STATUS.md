@@ -104,7 +104,7 @@ were caught only by looking at the running app while tests were green.
 | 4b | Engineer and QA as subagents + the verdict gate | **complete** |
 | 5 | Session spawning, worktree per ticket | **folded into 8** |
 | 6 | The QA loop | **folded into 8 and 9** |
-| 7 | Right-sizing: BA decides effort, every role scales to it | spec written, awaiting review |
+| 7 | Right-sizing: BA decides effort, every role scales to it | **complete** |
 | 8 | Autopilot on worktrees: chaining, refresh, live feed, retry loop | not started |
 | 9 | Ship: sync with main, re-check, squash merge, push | not started |
 | 10 | The face: plain language, restructured ticket, visual pass | not started |
@@ -119,6 +119,7 @@ were caught only by looking at the running app while tests were green.
 - Plan 4b: `docs/superpowers/plans/2026-09-01-foreman-engineer-and-qa.md`
 - **Rev 3 direction: `docs/spec/foreman-rev2.md` amendments A11–A15**
 - Design for Plan 7: `docs/superpowers/specs/2026-09-02-foreman-right-sizing-design.md`
+- Plan 7: `docs/superpowers/plans/2026-09-02-foreman-right-sizing.md`
 - **Why QA is not on Codex: `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md`**
 - **Host contracts observed live: `docs/host-contracts/2026-09-01-ba-session-tools.md`** — read this before touching agent or tool names
 
@@ -311,6 +312,47 @@ on valid test work, that is the cause.
 Revisit the Codex route only if Codex is signed in **and** a Codex-side
 enforcement path appears. Neither is true today.
 
+## Verified live for Plan 7 (2026-09-02)
+
+Run **headless**, not through Electron: the Nimbalyst checkout was
+TCC-restricted from the agent shell, so the real backend module was served
+over stdio MCP under the host's own server and tool names and `claude -p` ran
+the plugin's subagents against it. Same store, same rubric, same guard; the
+panel was not exercised (its chip and stage line are unit-tested). The harness
+is now `.claude/skills/running-foreman/headless.mjs`, documented in that skill.
+
+Sample project: a four-file vanilla-JS notes app with a `node --test` script.
+Model: `sonnet` for all three roles.
+
+| Ticket | Request | Declared | Recorded | Criteria | Assumptions | Questions | Advanced |
+|---|---|---|---|---|---|---|---|
+| FM-001 | "Change the first paragraph of README.md to say what this project is in one sentence." | small | **small** | 2 | 2 | 0 | Dev, `PASS auto`, 36s |
+| FM-002 | "Filter the list of items as the person types. Case-insensitive. Empty query shows everything." | standard | **standard** | 5 | 5 | 0 | Dev, `PASS auto`, 58s |
+
+No `effort_declared` on either: BA's own sizing fit the caps both times, so the
+proportionality rules did the work and the store's clamp was never needed. The
+same request shape that produced 26 criteria on 2026-09-01 produced 2.
+
+**FM-001 then ran Engineer and QA.** Engineer (29s) edited one line of
+`README.md`, wrote a two-sentence note covering `AC-1` and `AC-2`, and its
+only shell command was `git diff README.md` — the transcript contains no test
+command at all, which is what the `small` depth section asks for. QA (31s)
+recorded `PASS` by inspection: `AC-1` cites `README.md:3` with the new text
+quoted, `AC-2` cites the diff showing one changed line, `command: git diff
+README.md`, and its notes say in so many words that the effort was small so no
+new tests were written. The verdict gate reads `PASS by: qa`; the ticket sits
+at Review; QA created no files.
+
+Both assumption sets cited real evidence (`index.html`'s `#sidebar`,
+`src/items.js` having only `id` and `title`), so "never invent" held at the
+smaller size too.
+
+Worth watching: BA on FM-002 recorded five assumptions for a five-criterion
+feature. All five change what gets built (substring vs prefix, input event vs
+button, empty-state behaviour), so they pass the proportionality rule, but that
+is the cap exactly. If standard tickets start arriving with `effort_declared:
+standard` and `full` recorded, the assumption cap is the one to look at first.
+
 ## Two shape bugs found by agents working a real ticket (2026-09-01)
 
 Both surfaced on `FM-001` in CCAR-P — a genuine "update readme" ticket, not a
@@ -364,8 +406,8 @@ the board and was unworkable underneath.
 
 ## Next: Rev 3
 
-**Nothing is in progress. The tree is clean.** The direction is amendments
-A11–A15; the order is 7 → 8 → 9 → 10.
+**Plan 7 is complete and verified live. Plan 8 is next.** The direction is
+amendments A11–A15; the order is 7 → 8 → 9 → 10.
 
 Why the redirect, in one paragraph: a real "update readme" ticket produced 26
 criteria and 12 assumptions, nothing moved between stages without a click in
@@ -373,9 +415,8 @@ the modal, the board never refreshed while agents wrote, there was no way to
 see what an agent was doing, and nothing ever reached git. The audience is a
 non-technical person, so every one of those is a defect, not a tuning question.
 
-- **Plan 7 — Right-sizing.** BA records `effort`; caps enforced in the store;
-  every rubric scales. Small, mostly prompt work, and it shortens every later
-  live run.
+- **Plan 7 — Right-sizing.** Done. BA records `effort`; the store raises it to
+  fit and never lowers it; every rubric scales. See "Verified live for Plan 7".
 - **Plan 8 — Autopilot on worktrees.** Worktree and branch per ticket, roles
   chain, the board polls while anything runs, a `get_run_log` tool tails the CLI
   transcript for a live feed, commits on the branch, the QA-fail retry loop.
@@ -526,6 +567,7 @@ Nothing checks at runtime.
 - **The root `tsconfig.json` needs `"node"` in `types`** — `["vitest/globals"]` alone excludes Node types so `node:fs/promises` will not resolve. The extension's own tsconfig excludes test files; it is for the build only.
 - **`@nimbalyst/extension-sdk` must be linked into this repo** (`npm i -D file:../nimbalyst/packages/extension-sdk`). The build runs from Foreman's real path, so Node resolves up Foreman's tree and never reaches Nimbalyst's `node_modules`.
 - **The SDK needs building before first use**: `npm run build --workspace=@nimbalyst/extension-sdk`.
+- **A nested `claude -p` from an agent shell needs `command claude` and `--model`.** `claude` is a shell function wrapping `claude-auto-retry` that dies without a terminal, and the inherited default model is refused by CLI 2.1.228 with a clean-looking JSON result and exit 1 after three seconds. See the headless section of the `running-foreman` skill.
 - **Use fontsource `latin-*` entrypoints.** The unscoped ones inline every subset as base64 and push the built CSS from 275kB to 581kB.
 
 ## Corrections to earlier claims

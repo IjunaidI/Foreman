@@ -87,3 +87,52 @@ printf -- '---\nid: FM-001\ntitle: Test ticket\nstage: ba\ncreated: 2026-08-31T0
 - Leaving `.foreman/` fixtures behind in a project that is not Foreman.
 - Rebuilding the panel but not the backend after touching `src/backend.ts` —
   `npm run build` does both; `vite build` alone does not.
+
+## Headless: the roles without Electron
+
+When the Nimbalyst checkout is TCC-restricted from your shell (`ls
+packages/electron` says `Operation not permitted`) you cannot launch the host,
+but you can still run BA, Engineer and QA against the **real store, rubric and
+guard**. `headless.mjs` serves `extension/dist/backend.js` over stdio MCP under
+the same server and tool names the host uses. First proven 2026-09-02 for
+Plan 7's live verification; three roles ran a ticket Intake → Review in about
+ninety seconds of agent time.
+
+```bash
+SKILL=~/Documents/GitHub/Foreman/.claude/skills/running-foreman
+WS=/path/to/a/sample/project            # outside ~/Documents if TCC is biting
+cd ~/Documents/GitHub/nimbalyst/packages/extensions/foreman && npm run build   # dist/backend.js
+node $SKILL/headless.mjs $WS seed "Update the README intro" "Say what this is in one sentence."
+
+cat > /tmp/foreman-mcp.json <<JSON
+{ "mcpServers": { "nimbalyst-foreman": { "command": "node", "args": ["$SKILL/headless.mjs", "$WS"] } } }
+JSON
+
+cd $WS && env -u CLAUDECODE -u ANTHROPIC_MODEL command claude -p \
+  "Use the foreman:ba subagent to write requirements for Foreman ticket FM-001." \
+  --model sonnet \
+  --plugin-dir ~/Documents/GitHub/Foreman/extension/claude-plugin \
+  --mcp-config /tmp/foreman-mcp.json --strict-mcp-config \
+  --allowedTools "Task,Read,Grep,Glob,mcp__nimbalyst-foreman__foreman_list_tickets,mcp__nimbalyst-foreman__foreman_get_ticket,mcp__nimbalyst-foreman__foreman_write_requirements,mcp__nimbalyst-foreman__foreman_ask_question" \
+  --output-format json
+```
+
+For Engineer add `Edit,Write,Bash` and `foreman_write_impl_notes`; for QA add
+`Write,Bash` and `foreman_write_test_report`. The allowlist grants; the agent's
+own `tools:` still narrows (see the BA memory note — an ungranted tool makes
+the role write nothing, which looks exactly like a held gate).
+
+Three traps, all hit on the first attempt:
+
+- **`claude` is a shell function** wrapping `claude-auto-retry`, which dies with
+  `open terminal failed` in a non-interactive shell. Use `command claude`.
+- **Pass `--model`.** A nested run inherits this session's default model, and an
+  older CLI refuses it with `does not support this model` and exits in three
+  seconds with a clean-looking JSON result. `--model sonnet` is fine for
+  rubric checks.
+- **The `--output-format json` result is the main session's, not the
+  subagent's.** Read the ticket files for what actually happened, and the
+  transcript under `~/.claude/projects/<escaped workspace>/` for which tools ran.
+
+What it cannot tell you: anything about the panel. The chip, the stamp, the
+modal are unit-tested and otherwise need the app.

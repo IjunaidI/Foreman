@@ -1,6 +1,6 @@
 # Foreman Right-sizing — Design (Plan 7)
 
-**Status:** drafted 2026-09-02, awaiting review
+**Status:** implemented 2026-09-02 on `feat/right-sizing`; verified live headless, see STATUS.md "Verified live for Plan 7"
 **Implements:** spec amendment A12 (effort is decided by BA; every role scales
 to it), under A11 (the default is unattended).
 **Amends:** the `RequirementsFile` schema and the `write_requirements` tool from
