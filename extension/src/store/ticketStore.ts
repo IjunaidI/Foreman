@@ -89,7 +89,16 @@ export async function readTicket(root: string, id: string): Promise<TicketRecord
     ticket = parsed.data;
     summary = parsed.body;
   } catch (err) {
-    if (err instanceof FrontmatterError) {
+    // A directory under .foreman/ that cannot yield a ticket is shown as
+    // malformed, never dropped and never fatal. That covered a parse failure
+    // from the start; the missing-spine case was found live, where one such
+    // directory threw ENOENT out of listTickets and took the whole board down
+    // with an error banner instead of showing one bad card.
+    // Only when the directory itself is there. A ticket id that names no
+    // directory at all does not exist, and `get_ticket` on it must still fail
+    // rather than hand back an empty card.
+    const missing = (err as NodeJS.ErrnoException)?.code === 'ENOENT' && (await exists(dir));
+    if (err instanceof FrontmatterError || missing) {
       return {
         ticket: {
           id, title: id, stage: 'intake', created: '', updated: '',
@@ -99,7 +108,10 @@ export async function readTicket(root: string, id: string): Promise<TicketRecord
         requirements: null,
         implNotes: null,
         testReport: null,
-        malformed: { file: path.join(DIR, id, TICKET), reason: err.message },
+        malformed: {
+          file: path.join(DIR, id, TICKET),
+          reason: missing ? 'No ticket.md in this directory.' : (err as FrontmatterError).message,
+        },
       };
     }
     throw err;

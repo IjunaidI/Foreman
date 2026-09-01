@@ -282,6 +282,39 @@ describe('assumptions and askQuestion', () => {
   });
 });
 
+describe('a ticket directory with no ticket.md', () => {
+  // Found live: one such directory threw ENOENT out of listTickets and took
+  // the whole board down with an error banner. Plan 2's invariant is that a
+  // ticket which cannot be read is shown as malformed, never dropped and
+  // never fatal — that covered a parse failure but not a missing spine.
+  it('is reported as malformed rather than throwing', async () => {
+    const dir = path.join(root, '.foreman', 'FM-009');
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 'requirements.md'), '---\ncompleteness: partial\n---\n', 'utf8');
+
+    const rec = await readTicket(root, 'FM-009');
+    expect(rec.malformed?.file).toContain('ticket.md');
+    expect(rec.ticket.id).toBe('FM-009');
+  });
+
+  it('still errors on an id that names no directory at all', async () => {
+    // Distinct case: the ticket does not exist, so get_ticket must fail rather
+    // than hand back an empty card that looks like a real but broken ticket.
+    await expect(readTicket(root, 'FM-404')).rejects.toThrow();
+  });
+
+  it('does not stop the other tickets from listing', async () => {
+    await createTicket(root, { title: 'A real one', summary: '' });
+    const dir = path.join(root, '.foreman', 'FM-009');
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 'requirements.md'), '---\ncompleteness: partial\n---\n', 'utf8');
+
+    const all = await listTickets(root);
+    expect(all).toHaveLength(2);
+    expect(all.filter((r) => !r.malformed)).toHaveLength(1);
+  });
+});
+
 describe('writeImplNotes', () => {
   it('moves an approved ticket from Dev to QA', async () => {
     await seed({ completeness: 'complete', criteria: [

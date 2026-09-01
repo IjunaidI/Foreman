@@ -8,6 +8,14 @@ import type { Chip } from './types';
 function chipsFor(record: TicketRecord): Chip[] {
   const chips: Chip[] = [];
   if (record.requirements) chips.push({ kind: 'requirements', path: 'requirements.md' });
+  if (record.implNotes) chips.push({ kind: 'impl-notes', path: 'impl-notes.md' });
+  if (record.testReport) {
+    chips.push({
+      kind: 'test-report',
+      path: 'test-report.md',
+      verdict: record.testReport.verdict,
+    });
+  }
   const retry = record.ticket.retry;
   if (retry && retry.attempt > 0) {
     chips.push({ kind: 'retry', attempt: retry.attempt, limit: retry.limit });

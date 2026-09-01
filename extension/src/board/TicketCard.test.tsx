@@ -81,3 +81,27 @@ describe('TicketCard', () => {
     expect(onOpen).toHaveBeenCalledWith('FM-001');
   });
 });
+
+describe('the chips for the back half of the pipeline', () => {
+  // ChipTag has rendered NOTES and TESTS since Plan 2; nothing produced them
+  // until impl-notes.md and test-report.md existed.
+  it('shows a notes chip once the Engineer has written notes', () => {
+    render(<TicketCard record={rec({}, { implNotes: { covers: ['AC-1'] } })} onOpen={() => {}} />);
+    expect(screen.getByText('NOTES')).toBeInTheDocument();
+  });
+
+  it('shows a tests chip once QA has reported', () => {
+    const r = rec({}, {
+      implNotes: { covers: ['AC-1'] },
+      testReport: { verdict: 'PASS', results: [] },
+    });
+    render(<TicketCard record={r} onOpen={() => {}} />);
+    expect(screen.getByText('TESTS')).toBeInTheDocument();
+  });
+
+  it('shows neither before those files exist', () => {
+    render(<TicketCard record={rec()} onOpen={() => {}} />);
+    expect(screen.queryByText('NOTES')).toBeNull();
+    expect(screen.queryByText('TESTS')).toBeNull();
+  });
+});
