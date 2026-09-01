@@ -119,4 +119,37 @@ describe('the registered tool set', () => {
       'answer_question', 'set_design_gate', 'recall_ticket', 'advance_stage',
     ]);
   });
+
+  it('declares effort on write_requirements, with the three values in its description', () => {
+    const tool = TOOL_DESCRIPTORS.find((t) => t.name === 'write_requirements')!;
+    const props = (tool.inputSchema as { properties: Record<string, { description: string }> }).properties;
+    expect(props.effort).toBeDefined();
+    for (const v of ['small', 'standard', 'full']) expect(props.effort.description).toContain(v);
+  });
+
+  it('does not let create_ticket set effort — the person never picks', () => {
+    const tool = TOOL_DESCRIPTORS.find((t) => t.name === 'create_ticket')!;
+    const props = (tool.inputSchema as { properties: Record<string, unknown> }).properties;
+    expect(props.effort).toBeUndefined();
+  });
+});
+
+describe('write_requirements and effort', () => {
+  it('passes effort through to the store, which raises it to fit', async () => {
+    const { root, mod } = await start();
+    const { id } = await mod.methods.create_ticket({ title: 'Fix readme', summary: '' });
+    await mod.methods.write_requirements({
+      id,
+      completeness: 'complete',
+      effort: 'small',
+      criteria: Array.from({ length: 5 }, (_, i) => ({
+        id: `AC-${i + 1}`, text: `c${i}`, status: 'not_verified' as const,
+      })),
+    });
+    // The handlers' return types are inferred from the store, so no cast is needed.
+    const rec = await mod.methods.get_ticket({ id });
+    expect(rec.requirements?.effort).toBe('standard');
+    expect(rec.requirements?.effort_declared).toBe('small');
+    await rm(root, { recursive: true, force: true });
+  });
 });
