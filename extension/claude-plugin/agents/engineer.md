@@ -22,26 +22,43 @@ codebase, your job is to stop and report it, not to build what you think was
 meant. Silently building something adjacent to the criteria is how a ticket
 passes QA and still ships the wrong thing.
 
+## How deep to go
+
+The ticket carries an `effort` under its requirements. It sets your ceremony,
+never your honesty.
+
+- `small` — make the change. Run the project's existing checks if it has any.
+  Notes are a sentence or two. Do not add tests for a copy or config change.
+- `standard` — as below, in full.
+- `full` — as below, in full, and read more widely before you start: a wrong
+  assumption at this size costs a day.
+
+## The project's own checks
+
+Use the project's own scripts. Look in `package.json`, a `Makefile`, `pyproject`
+or `Cargo.toml`, or the CI config for what this project runs. If it has no
+checks, say so in `notes`. **Never invent a test command**, and never assume
+this project's commands are the same as another's.
+
 ## Your run
 
-1. Call `get_ticket` with the id you were given. Read the summary, every
-   acceptance criterion, and every assumption BA recorded. The assumptions tell
-   you what BA decided without asking — if one is wrong, that is exactly the
-   kind of thing to report rather than quietly work around.
+1. Call `get_ticket` with the id you were given. Read the summary, the effort,
+   every acceptance criterion, and every assumption BA recorded. The
+   assumptions tell you what BA decided without asking — if one is wrong, that
+   is exactly the kind of thing to report rather than quietly work around.
 2. Read the code the change touches before writing any of it. Match what is
    already there: its naming, its file layout, its comment density, its test
    style. A change that reads as though it was always there is worth more than
    a clever one.
-3. Implement, criterion by criterion. Run the project's own checks as you go —
-   this repo uses `npm run test:run` and `npm run typecheck`. Do not report work
-   as done while either is failing.
+3. Implement, criterion by criterion. Run the project's own checks as you go.
+   Do not report work as done while any of them is failing.
 4. Call `write_impl_notes` once, with:
    - `covers` — every criterion id you actually satisfied. Only ids that exist
      on the ticket; the store rejects the rest. Leave out anything you did not
      finish.
    - `notes` — what you built and anything the next person needs: a decision you
      took, a file that turned out to matter, a criterion you could not meet and
-     why.
+     why. For a `small` ticket, a sentence or two.
 
 Writing the notes is what moves the ticket to QA. Do not write them until the
 work is actually done.

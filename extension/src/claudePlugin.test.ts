@@ -161,3 +161,23 @@ describe('the guard on Bash', () => {
     expect(read('hooks/guard-store.sh')).toContain('command');
   });
 });
+
+describe.each(['ba', 'engineer', 'qa'] as const)('the %s rubric', (agent) => {
+  // A rubric that has lost its depth section would quietly make every ticket
+  // full again. Naming all three values is the cheapest guard against that.
+  it('names every effort level, so its depth section cannot silently vanish', () => {
+    const text = read(`agents/${agent}.md`);
+    for (const effort of ['small', 'standard', 'full']) {
+      expect(text, `${agent}.md must mention ${effort}`).toContain(`\`${effort}\``);
+    }
+  });
+
+  // Shipped drift: engineer.md and qa.md told every agent "this repo uses
+  // npm run test:run", which is true of Foreman and false of every project a
+  // person actually opens. The rubric must point at the project's own scripts.
+  it("does not name Foreman's own npm scripts as the project's", () => {
+    const text = read(`agents/${agent}.md`);
+    expect(text).not.toMatch(/test:run/);
+    expect(text).not.toMatch(/npm run typecheck/);
+  });
+});
