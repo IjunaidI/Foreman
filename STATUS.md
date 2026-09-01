@@ -2,8 +2,8 @@
 
 **Updated:** 2026-09-01
 **Branch:** `main`, working tree clean — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
-**Phase:** Plans 1-3 complete. Plan 4 delivered BA and, at last, real gate enforcement. Engineer and QA remain.
-**State:** 185 tests passing, both typechecks clean, all four graphify graphs built.
+**Phase:** Plans 1-4b complete. The pipeline runs end to end: Intake → BA → Dev → QA → Review, every stage derived from evidence on disk.
+**State:** 251 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
 
@@ -15,7 +15,7 @@ record for the current work is
 
 **First two minutes:**
 
-1. **Push. Nothing has ever reached the remote** — 30 commits, all four plans.
+1. **Push. Nothing has ever reached the remote** — 40 commits, all five plans.
    `git log --oneline origin/main..HEAD`, then `git push origin main`. A previous
    session's auto-mode classifier blocked `git push` outright; if that recurs,
    push from a terminal rather than fighting it.
@@ -31,7 +31,7 @@ record for the current work is
 ```bash
 nvm use 24                       # 24 everywhere; npm 10 on Node 22 fails to install
 cd ~/Documents/GitHub/Foreman
-npm run test:run                 # 185 tests, all passing (plain `npm test` watches)
+npm run test:run                 # 251 tests, all passing (plain `npm test` watches)
 npm run typecheck                # clean
 
 # Build the extension (from inside the Nimbalyst checkout)
@@ -95,7 +95,7 @@ were caught only by looking at the running app while tests were green.
 | 2 | The store: backend module, `.foreman/`, tool contract, gate decision | **complete** |
 | 3 | The gate: ticket modal, answers, recall, intake | **complete** |
 | 4 | BA as a native subagent + the headless gate + enforcement | **complete** |
-| 4b | Engineer and QA as subagents | not started |
+| 4b | Engineer and QA as subagents + the verdict gate | **complete** |
 | 5 | Session spawning, worktree per ticket | not started |
 | 6 | The QA loop | not started |
 
@@ -106,24 +106,29 @@ were caught only by looking at the running app while tests were green.
 - Plan 3: `docs/superpowers/plans/2026-08-31-foreman-ticket-modal.md`
 - Design for Plan 4: `docs/superpowers/specs/2026-08-31-foreman-ba-and-headless-gate-design.md`
 - Plan 4: `docs/superpowers/plans/2026-08-31-foreman-ba-headless-gate.md`
+- Plan 4b: `docs/superpowers/plans/2026-09-01-foreman-engineer-and-qa.md`
+- **Why QA is not on Codex: `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md`**
 - **Host contracts observed live: `docs/host-contracts/2026-09-01-ba-session-tools.md`** — read this before touching agent or tool names
 
-**185 tests, both typechecks clean.** Source layout:
+**251 tests, both typechecks clean.** Source layout:
 
 ```
 extension/src/
   backend.ts          backend module: 8 MCP tools, WITHHELD_FROM_AGENTS
   host.d.ts           hand-written mirror of the host contract we consume
   index.tsx           activate() captures services; panel entry
-  store/              frontmatter, ticketSchema, hash, gateDecision, ticketStore
+  store/              frontmatter, ticketSchema, hash, gateDecision, ticketStore,
+                      stageDecision, verdictDecision
   board/              BoardPanel, StageColumn, TicketCard, GateStamp, Chip,
                       GateThreshold, Masthead, foremanClient, useTickets,
                       stages, transitions, types
                       + ForemanDialog, TicketModal, IntakeDialog, GateActions,
                         CriterionRow, QuestionRow, useTicketDetail,
-                        AssumptionRow, agentSession, agentTools
-  claude-plugin/      NEW — a plain Claude Code plugin: agents/ba.md (the
-                      allowlist), hooks/guard-store.sh (the deny), commands/ba.md
+                        AssumptionRow, agentSession, agentTools,
+                        ImplNotesSection, TestReportSection, ResultRow
+  claude-plugin/      a plain Claude Code plugin: agents/{ba,engineer,qa}.md
+                      (the allowlists), hooks/guard-store.sh (the denies),
+                      commands/{ba,engineer,qa}.md
   styles/             tokens.css, board.css — all scoped to .foreman-root
 ```
 
@@ -212,45 +217,111 @@ so it was never the double-fire path.
 
 ---
 
-## Next: Engineer and QA
+## Verified live for Plan 4b (2026-09-01)
 
-**Nothing is in progress. The tree is clean and everything is merged into local
-`main`.** Start by pushing (see the checklist above), then pick this up.
+All three subagents register namespaced — `foreman:ba`, `foreman:engineer`,
+`foreman:qa` — and the live MCP endpoint returned **eleven** tools including
+`foreman_write_impl_notes` and `foreman_write_test_report`, exactly the names
+`agentTools.ts` predicted.
 
-BA exists and the gate is enforced. What remains of the original roles plan:
+**A ticket ran the whole pipeline through the live host.** `FM-002` went
+intake → dev (design gate auto-`PASS`) → qa (impl notes) → review (verdict
+`PASS`, `by: qa`), and the modal rendered every section: 2 criteria both ✓, the
+assumption over its basis, `IMPLEMENTATION 2 covered · AC-1 · AC-2`,
+`TEST REPORT PASS` with each result over its evidence, and a footer reading
+`Design gate passed` offering only `Send back to BA`. The criteria showing ✓
+proves the round trip: `write_test_report` mirrored each result onto
+`requirements.md` with a `verified_text_hash`, and `effectiveStatus` read it
+back.
 
-- **Engineer** — implements against approved criteria on a branch in its own
-  worktree, writes implementation notes. Needs `write_impl_notes`, unbuilt.
-- **QA** — generates tests mapped 1:1 to criteria, runs them, writes a test
-  report with a verdict. Needs `write_test_report`, unbuilt. Spec says it runs
-  on Codex so Claude does not grade its own work.
-- **The QA loop** — bounded retries back to Engineer, then halt and surface.
+**The verdict clamp holds against an agent that wants to pass.** Three attempts
+against the live endpoint:
 
-**How to start it.** This is additive to what Plan 4 built, so it does not need
-a fresh design round: another `agents/*.md` in the same `claude-plugin/`,
-another two tools on the same backend module, following the shapes already
-there. Invoke `superpowers:writing-plans` against the spec's role descriptions
-(`docs/spec/foreman-rev2.md` §4 steps 4-6) plus the "Granted to agents" table in
-the store design doc. Read Plan 4's plan first — its task shapes transfer almost
-directly.
+| QA claimed | What it reported | Recorded | Stage |
+|---|---|---|---|
+| `PASS` | one of two criteria | **`NOT_VERIFIED`** | held at qa |
+| `PASS` | both, one with blank evidence | **`NOT_VERIFIED`** | held at qa |
+| `WAIVED` | — | rejected: *verdict must be one of PASS, CONCERNS, FAIL, NOT_VERIFIED* | — |
+| `PASS` | both, both with evidence | `PASS` | review |
+
+That is constraint 6 holding where it matters — not in a prompt, in the store.
+
+**Enforcement, re-verified with the two new rules.** A Bash heredoc into
+`.foreman/` was denied under `--dangerously-skip-permissions`. A `foreman:qa`
+subagent was denied writing `src/export.ts` and allowed `src/export.test.ts` —
+one character apart in the same directory — both by `Write` and by shell
+redirection.
+
+### Three things live verification caught that tests did not
+
+- **The QA scope had a shell-shaped hole, and the QA subagent found it.** The
+  path rule matched only `Write|Edit|NotebookEdit`, so `cat > src/x.ts` walked
+  around it — the same bypass a heredoc gave around the `.foreman/` rule, in the
+  mechanism built to fix that. Now closed by `qa_bash_offender`, which extracts
+  redirection targets with a parser rather than substring-matching, so `2>&1`,
+  `>/dev/null` and `tee foo.test.ts` still pass. Worth noting *how* it was
+  found: the agent under test reported the gap in its own guard rather than
+  using it.
+- **One unreadable directory took down the whole board.** A directory under
+  `.foreman/` with no `ticket.md` threw `ENOENT` out of `listTickets`, so the
+  board showed an error banner and zero tickets. Plan 2's invariant — malformed
+  is shown, never dropped, never fatal — covered a parse failure but not a
+  missing spine. Fixed, and narrowed so an id naming no directory at all still
+  errors.
+- **`NOTES` and `TESTS` chips had been dead since Plan 2.** `ChipTag` rendered
+  the labels; nothing produced them until these files existed, so a ticket at
+  Review showed only `REQ`.
+
+### The residual risk, stated plainly
+
+**QA runs on `claude-code`, so Claude now grades its own work.** Spec §4 step 5
+put QA on Codex for exactly this reason; that is overridden on evidence, and the
+evidence is in `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md`:
+`--plugin-dir` is passed only by the Claude CLI launcher, so a Codex session
+loads no allowlist and no guard — while still receiving all of Foreman's MCP
+tools. QA on Codex would have held `set_design_gate` and `advance_stage`
+unguarded, a strictly larger hole than the one the split was meant to close.
+Codex is also not signed in (`~/.codex` exists, no `auth.json`).
+
+What stands in its place is two structural brakes, not a wall:
+
+1. QA is not granted `Edit`, and the guard denies it writing to any path that
+   does not look like a test file, by `Write` or through the shell.
+2. The store recomputes the verdict from the evidence, so QA cannot pass itself.
+
+**Known limits of brake 1**, both failing in the safe direction: the test-path
+patterns are a convention, so a repo that keeps tests somewhere unusual will see
+a legitimate write denied; and `sed -i` is refused outright for QA even on a
+genuine test file, because recovering its target reliably is not something a
+hook should attempt. If QA sessions start reporting `an in-place edit` denials
+on valid test work, that is the cause.
+
+Revisit the Codex route only if Codex is signed in **and** a Codex-side
+enforcement path appears. Neither is true today.
+
+## Next: the QA loop and worktrees
+
+**Nothing is in progress. The tree is clean.** Plans 5 and 6 remain:
+
+- **Plan 5 — session spawning with a worktree per ticket.** Engineer currently
+  works in the open workspace; `impl-notes.branch` is optional and unused.
+- **Plan 6 — the QA loop.** A non-passing verdict holds at QA and surfaces;
+  nothing routes it back to Engineer, and `retry.attempt` is never incremented.
+  A human override on the verdict gate belongs here too — the only recourse at
+  QA today is `Send back to BA`, which clears both gates.
 
 **What you get for free, and must not re-litigate:**
 
-- The guard already denies the withheld four regardless of which agent calls
-  them, so enforcement does not repeat per role. Adding a role means adding an
-  allowlist, not adding enforcement.
-- `claudePlugin.test.ts` asserts BA's allowlist. Extend it per new agent rather
-  than writing a new pattern.
+- The guard denies the withheld four regardless of which agent calls them, **on
+  the Claude CLI path only**. Adding a role means adding an allowlist, not
+  adding enforcement — but adding a *provider* means re-deriving all of it.
+- `claudePlugin.test.ts` asserts every agent's allowlist through one
+  `describe.each`. Extend that table rather than writing a new pattern.
 - Tool names follow `mcp__nimbalyst-foreman__foreman_<tool>` and subagents
   register as `foreman:<name>`. Both are recorded and both fail silently if
   guessed.
-
-**The one thing to decide first:** QA is specified to run on Codex, which is a
-different provider (`'openai-codex'` in the `sendPrompt` enum) and therefore a
-different auth path. `extensionPromptRequiresConfiguredApiKey` returns false for
-both `claude-code` and `openai-codex`, so neither needs an API key — but this
-was verified only for `claude-code`. Confirm Codex is actually signed in before
-planning around it.
+- A `PreToolUse` payload carries `agent_type` for a subagent and omits it for
+  the main session, so per-role hook rules are precise in both directions.
 
 ## What Plan 4 shipped
 
@@ -303,7 +374,7 @@ only way to lose a gate post-advance. `askQuestion` made it reachable.
 ## Decisions locked
 
 - **Base:** private Nimbalyst extension `com.foreman`, closed-source, MIT notice preserved in `NOTICE`.
-- **Engine:** Claude Code on the Max subscription. `ANTHROPIC_API_KEY` never set. Codex secondary so QA is cross-harness.
+- **Engine:** Claude Code on the Max subscription. `ANTHROPIC_API_KEY` never set. **QA runs on `claude-code` too, not Codex** — overriding spec §4 step 5 on evidence gathered 2026-09-01, because a Codex session gets none of Foreman's enforcement while still getting all of its tools. See the residual-risk section above.
 - **Memory:** reuse the `nimbalyst-memory` engine as-is; Foreman builds only typed handoffs.
 - **Roles:** native Claude Code subagents + hooks + skills before any bespoke orchestration.
 - **Identity:** job-ticket manila, stamp-pad indigo `#3B3A8F`, Zilla Slab + IBM Plex Mono, the gate stamp as the signature.
@@ -319,11 +390,16 @@ This was the largest open risk in the project and Plan 4 closed it.
 `answer_question`, `set_design_gate`, `recall_ticket`, `advance_stage`. Both
 mechanisms the spec required now exist:
 
-1. **The allowlist.** `extension/claude-plugin/agents/ba.md` grants BA four MCP
-   tools plus `Read`/`Grep`/`Glob`. It grants none of the withheld four, and no
-   `Edit`, `Write`, or `Bash` — BA is read-only on source per spec section 4.
+1. **The allowlists.** `extension/claude-plugin/agents/{ba,engineer,qa}.md`.
+   BA gets four MCP tools plus `Read`/`Grep`/`Glob` and is read-only on source
+   per spec section 4. Engineer adds `Edit`/`Write`/`Bash` and
+   `write_impl_notes`. QA gets `Write`/`Bash` and `write_test_report` but
+   deliberately **no `Edit`**. None gets any of the withheld four, and no agent
+   gets a tool belonging to another role.
 2. **The `PreToolUse` guard.** `extension/claude-plugin/hooks/guard-store.sh`
-   denies the four by name suffix and denies `Edit`/`Write` into `.foreman/**`.
+   denies the four by name suffix, denies `Edit`/`Write` into `.foreman/**`,
+   denies any `Bash` command touching `.foreman/`, and scopes `foreman:qa`'s
+   writes — by tool and through the shell — to paths that look like tests.
 
 `claudePlugin` in the manifest hands the directory to the Claude CLI as
 `--plugin-dir`, which is what loads `agents/` and `hooks/` at all.
@@ -362,8 +438,8 @@ Nothing checks at runtime.
 ## Still to do, carried over
 
 - **The host patch for launching into Foreman is NOT done.** Design is settled and the change is one line — the predicate at `App.tsx:921` currently reads `getPanelById(panelId)?.placement === 'sidebar'`; allowing `'fullscreen'` is the whole edit. It needs a `host-patches/` directory with the diff and a `CHANGELOG.md` for reapplication after upstream updates. Independent of every plan; can land any time.
-- **Two agent-facing tools remain unbuilt**: `write_impl_notes` and `write_test_report`. `ask_question` shipped with Plan 4. The other two land with Engineer and QA.
-- **Nothing is pushed, ever.** Plans 1-4 are all merged into local `main`; 30 commits have never reached the remote. This is the single most important thing to do first — every plan's work exists on one machine only.
+- **Nothing is pushed, ever.** Plans 1-4b are all merged into local `main`; 40 commits have never reached the remote. This is the single most important thing to do first — every plan's work exists on one machine only. A previous session's auto-mode classifier blocked `git push` outright, twice; push from a terminal rather than fighting it.
+- **The board still does not watch the filesystem**, and agents now write during a session. Engineer and QA both change `.foreman/` from outside the panel, so the board is stale until something reloads it — and with no error banner there is no Retry button. This mattered less when only the modal wrote; it matters now.
 
 ## Environment gotchas found the hard way
 

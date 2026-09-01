@@ -47,6 +47,14 @@ mcp__nimbalyst-foreman__foreman_set_design_gate
 mcp__nimbalyst-foreman__foreman_write_requirements
 ```
 
+Plan 4b added two more. Confirmed the same way on 2026-09-01 — a `tools/list`
+against the live endpoint returned eleven, including:
+
+```
+mcp__nimbalyst-foreman__foreman_write_impl_notes
+mcp__nimbalyst-foreman__foreman_write_test_report
+```
+
 The hyphen in the server name is preserved in the tool name.
 
 ### `ask_question`, confirmed after it was built
@@ -84,12 +92,17 @@ claude
 claude-code-guide
 Explore
 foreman:ba
+foreman:engineer
+foreman:qa
 general-purpose
 Plan
 statusline-setup
 ```
 
-A bare `ba` resolves to nothing. Anything that addresses the agent — the
+(`foreman:engineer` and `foreman:qa` added by Plan 4b, listed the same way on
+2026-09-01.)
+
+A bare `ba` — or `engineer`, or `qa` — resolves to nothing. Anything that addresses the agent — the
 `sendPrompt` prompt, `commands/ba.md`'s `subagent_type` — must use `foreman:ba`,
 or the main session silently does the work itself with every tool granted.
 This is why the spawn prompt names it explicitly.

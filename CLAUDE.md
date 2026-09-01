@@ -36,9 +36,9 @@ designed around, not fought.
 7. **Registration is not a security boundary.** `callBackendTool` reaches only
    tools registered via `registerMcpTools`, so every tool must be registered and
    anything the panel can call an agent can call. The four tools in
-   `WITHHELD_FROM_AGENTS` are withheld by the `tools:` allowlist in
-   `extension/claude-plugin/agents/ba.md` and by the `PreToolUse` guard beside
-   it. **Both now exist and were verified live on 2026-09-01**: a session
+   `WITHHELD_FROM_AGENTS` are withheld by the `tools:` allowlists in
+   `extension/claude-plugin/agents/{ba,engineer,qa}.md` and by the `PreToolUse`
+   guard beside them. **Both now exist and were verified live on 2026-09-01**: a session
    denied `set_design_gate` even when the tool was explicitly granted via
    `--allowedTools`. The backend module cannot distinguish a panel caller from
    an agent caller — `handleBackendTool` passes no caller identity — so there is
