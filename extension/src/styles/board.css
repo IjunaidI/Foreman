@@ -175,6 +175,13 @@
   border-color: var(--nim-warning);
 }
 
+/* Effort is BA's sizing, kept honest by the store. Indigo so it reads as a
+   decision rather than a file that exists. */
+.foreman-chip[data-kind='effort'] {
+  color: var(--nim-primary);
+  border-color: var(--nim-primary);
+}
+
 /* The signature: an inked, slightly askew inspection stamp. */
 .foreman-stamp {
   padding: 2px 6px;

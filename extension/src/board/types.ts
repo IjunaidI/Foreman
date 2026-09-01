@@ -1,3 +1,5 @@
+import type { Effort } from '../store/ticketSchema';
+
 export type StageId = 'intake' | 'ba' | 'dev' | 'qa' | 'review';
 
 export type GateId = 'design' | 'verdict';
@@ -10,7 +12,8 @@ export type Chip =
   | { kind: 'impl-notes'; path: string }
   | { kind: 'test-report'; path: string; verdict: GateVerdict }
   | { kind: 'gate'; gate: GateId; verdict: GateVerdict | 'AWAITING' }
-  | { kind: 'retry'; attempt: number; limit: number };
+  | { kind: 'retry'; attempt: number; limit: number }
+  | { kind: 'effort'; effort: Effort };
 
 export interface Ticket {
   id: string;

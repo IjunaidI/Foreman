@@ -7,7 +7,11 @@ import type { Chip } from './types';
 /** Derive the card's chips from what the files actually contain. */
 function chipsFor(record: TicketRecord): Chip[] {
   const chips: Chip[] = [];
-  if (record.requirements) chips.push({ kind: 'requirements', path: 'requirements.md' });
+  if (record.requirements) {
+    chips.push({ kind: 'requirements', path: 'requirements.md' });
+    // The board defaults a file with no field to standard, the same way readTicket does.
+    chips.push({ kind: 'effort', effort: record.requirements.effort ?? 'standard' });
+  }
   if (record.implNotes) chips.push({ kind: 'impl-notes', path: 'impl-notes.md' });
   if (record.testReport) {
     chips.push({

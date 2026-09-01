@@ -13,6 +13,8 @@ function labelFor(chip: Chip): string {
       return chip.gate === 'design' ? 'GATE 1' : 'GATE 2';
     case 'retry':
       return `RETRY ${chip.attempt}/${chip.limit}`;
+    case 'effort':
+      return chip.effort.toUpperCase();
   }
 }
 

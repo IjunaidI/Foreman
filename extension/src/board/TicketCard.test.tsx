@@ -28,6 +28,26 @@ describe('TicketCard', () => {
     expect(screen.getByText('REQ')).toBeInTheDocument();
   });
 
+  it('shows the effort as a chip once requirements exist', () => {
+    const r = rec({}, { requirements: { completeness: 'complete', criteria: [], questions: [], assumptions: [], effort: 'small' } });
+    render(<TicketCard record={r} onOpen={() => {}} />);
+    const chip = screen.getByText('SMALL');
+    expect(chip).toHaveAttribute('data-kind', 'effort');
+  });
+
+  it('shows standard when the file carries no effort — the read default', () => {
+    const r = rec({}, { requirements: { completeness: 'complete', criteria: [], questions: [], assumptions: [] } });
+    render(<TicketCard record={r} onOpen={() => {}} />);
+    expect(screen.getByText('STANDARD')).toBeInTheDocument();
+  });
+
+  it('shows no effort chip before BA has run', () => {
+    render(<TicketCard record={rec()} onOpen={() => {}} />);
+    expect(screen.queryByText('SMALL')).toBeNull();
+    expect(screen.queryByText('STANDARD')).toBeNull();
+    expect(screen.queryByText('FULL')).toBeNull();
+  });
+
   it('shows a retry chip as attempt over limit', () => {
     render(<TicketCard record={rec({ retry: { attempt: 2, limit: 3 } })} onOpen={() => {}} />);
     expect(screen.getByText('RETRY 2/3')).toBeInTheDocument();
