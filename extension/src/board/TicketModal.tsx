@@ -18,6 +18,21 @@ const stageLabel = (id: StageId): string => STAGES.find((s) => s.id === id)?.lab
 
 const ROLE_LABEL: Record<RoleId, string> = { ba: 'BA', engineer: 'Engineer', qa: 'QA' };
 
+/** `small` → `Small`. The chip shouts in mono; the stage line speaks in prose. */
+const titleCase = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * The effort segment of the stage line, or '' before BA has run. A raised
+ * effort names what BA declared: that mismatch is the tuning signal for the
+ * rubric, and it belongs where a person will see it.
+ */
+function effortSegment(requirements: { effort?: string; effort_declared?: string } | null): string {
+  if (!requirements) return '';
+  const effort = titleCase(requirements.effort ?? 'standard');
+  const declared = requirements.effort_declared;
+  return declared ? ` · ${effort} (BA said ${declared})` : ` · ${effort}`;
+}
+
 /**
  * Where a held ticket is resolved, and where a ticket that advanced unattended
  * can be inspected after the fact. The stamp reads at the top and the actions
@@ -109,6 +124,7 @@ export function TicketModal({
       </h2>
       <p className="foreman-modal__stage">
         {stageLabel(ticket.stage)}
+        {effortSegment(requirements)}
         {retry.attempt > 0 ? ` · retry ${retry.attempt} of ${retry.limit}` : ''}
       </p>
 

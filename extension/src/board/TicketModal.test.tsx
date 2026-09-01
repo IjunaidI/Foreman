@@ -64,7 +64,26 @@ describe('TicketModal', () => {
     backend({ get_ticket: () => rec() });
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
     expect(await screen.findByRole('heading', { name: 'Retry bounded QA loop' })).toBeInTheDocument();
-    expect(screen.getByTestId('ticket-modal')).toHaveTextContent('QA · retry 2 of 3');
+    expect(screen.getByTestId('ticket-modal')).toHaveTextContent('QA · Standard · retry 2 of 3');
+  });
+
+  it('shows the effort and what BA declared when the store raised it', async () => {
+    backend({
+      get_ticket: () => past('dev', {
+        requirements: { ...rec().requirements!, completeness: 'complete', questions: [], effort: 'standard', effort_declared: 'small' },
+        ticket: { ...past('dev').ticket, retry: { attempt: 0, limit: 3 } },
+      }),
+    });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await screen.findByRole('heading', { name: 'Retry bounded QA loop' });
+    expect(screen.getByTestId('ticket-modal')).toHaveTextContent('Dev · Standard (BA said small)');
+  });
+
+  it('shows no effort before BA has run', async () => {
+    backend({ get_ticket: () => rec({ requirements: null, ticket: { ...rec().ticket, stage: 'ba', retry: { attempt: 0, limit: 3 } } }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await screen.findByRole('heading', { name: 'Retry bounded QA loop' });
+    expect(screen.getByTestId('ticket-modal')).not.toHaveTextContent('Standard');
   });
 
   it('shows the summary, the criteria, and the unanswered count', async () => {
