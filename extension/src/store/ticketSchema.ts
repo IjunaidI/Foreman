@@ -52,6 +52,13 @@ export interface Question {
  */
 export type Completeness = 'complete' | 'partial' | 'blocked';
 
+/**
+ * How much process a ticket needs. Decided by BA first (A12), kept honest by
+ * the store: a declared effort whose caps the criteria do not fit is raised to
+ * the smallest that does, never lowered, never truncated.
+ */
+export type Effort = 'small' | 'standard' | 'full';
+
 export interface Assumption {
   id: string;
   /** What BA inferred, stated as the decision it took. */
@@ -71,6 +78,14 @@ export interface RequirementsFile {
   criteria: Criterion[];
   questions: Question[];
   assumptions: Assumption[];
+  /**
+   * Recorded effort. Absent on files written before Plan 7; `readTicket` reads
+   * that as `standard`. Optional in the type so fixtures and legacy files need
+   * no migration.
+   */
+  effort?: Effort;
+  /** Present only when the store raised BA's declared effort. The rubric's tuning signal. */
+  effort_declared?: Effort;
   /** Required when `completeness` is `blocked`. One sentence. */
   reason?: string;
   [key: string]: unknown;
