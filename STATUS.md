@@ -1,8 +1,8 @@
 # Foreman — Status
 
-**Updated:** 2026-09-01
+**Updated:** 2026-09-02
 **Branch:** `main`, working tree clean, Plan 4b merged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
-**Phase:** Plans 1-4b complete. The pipeline runs end to end: Intake → BA → Dev → QA → Review, every stage derived from evidence on disk.
+**Phase:** Plans 1-4b complete. The pipeline runs end to end: Intake → BA → Dev → QA → Review, every stage derived from evidence on disk. Plans 5 (worktrees) and 6 (the QA loop) remain.
 **State:** 261 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
@@ -23,8 +23,12 @@ record for the current work is
    be **denied**. Confirmed working 2026-09-01. If it succeeds, open `/hooks`
    once to reload config.
 3. Read `docs/host-contracts/2026-09-01-ba-session-tools.md` **before touching
-   any agent or tool name.** Two of them fail silently if guessed.
-4. Skim "Next: Engineer and QA" — that is where the work resumes.
+   any agent or tool name.** Two of them fail silently if guessed. Its companion,
+   `2026-09-01-codex-and-subagent-identity.md`, says why QA is not on Codex and
+   what a `PreToolUse` payload knows about its caller.
+4. Read "Two shape bugs found by agents working a real ticket" before adding any
+   agent-facing tool. It is the most transferable lesson in this file.
+5. Skim "Next: the QA loop and worktrees" — that is where the work resumes.
 
 **Get running:**
 
@@ -272,7 +276,34 @@ redirection.
   the labels; nothing produced them until these files existed, so a ticket at
   Review showed only `REQ`.
 
-### Two shape bugs found by agents working a real ticket (2026-09-01)
+### The residual risk, stated plainly
+
+**QA runs on `claude-code`, so Claude now grades its own work.** Spec §4 step 5
+put QA on Codex for exactly this reason; that is overridden on evidence, and the
+evidence is in `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md`:
+`--plugin-dir` is passed only by the Claude CLI launcher, so a Codex session
+loads no allowlist and no guard — while still receiving all of Foreman's MCP
+tools. QA on Codex would have held `set_design_gate` and `advance_stage`
+unguarded, a strictly larger hole than the one the split was meant to close.
+Codex is also not signed in (`~/.codex` exists, no `auth.json`).
+
+What stands in its place is two structural brakes, not a wall:
+
+1. QA is not granted `Edit`, and the guard denies it writing to any path that
+   does not look like a test file, by `Write` or through the shell.
+2. The store recomputes the verdict from the evidence, so QA cannot pass itself.
+
+**Known limits of brake 1**, both failing in the safe direction: the test-path
+patterns are a convention, so a repo that keeps tests somewhere unusual will see
+a legitimate write denied; and `sed -i` is refused outright for QA even on a
+genuine test file, because recovering its target reliably is not something a
+hook should attempt. If QA sessions start reporting `an in-place edit` denials
+on valid test work, that is the cause.
+
+Revisit the Codex route only if Codex is signed in **and** a Codex-side
+enforcement path appears. Neither is true today.
+
+## Two shape bugs found by agents working a real ticket (2026-09-01)
 
 Both surfaced on `FM-001` in CCAR-P — a genuine "update readme" ticket, not a
 fixture — and neither would have been caught by the suite as it stood.
@@ -322,33 +353,6 @@ contract, and an undeclared array shape is an open question the agent will
 answer for you. `write_impl_notes` validated its input from the start and was
 fine; `write_requirements` did not and produced a ticket that looked healthy on
 the board and was unworkable underneath.
-
-### The residual risk, stated plainly
-
-**QA runs on `claude-code`, so Claude now grades its own work.** Spec §4 step 5
-put QA on Codex for exactly this reason; that is overridden on evidence, and the
-evidence is in `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md`:
-`--plugin-dir` is passed only by the Claude CLI launcher, so a Codex session
-loads no allowlist and no guard — while still receiving all of Foreman's MCP
-tools. QA on Codex would have held `set_design_gate` and `advance_stage`
-unguarded, a strictly larger hole than the one the split was meant to close.
-Codex is also not signed in (`~/.codex` exists, no `auth.json`).
-
-What stands in its place is two structural brakes, not a wall:
-
-1. QA is not granted `Edit`, and the guard denies it writing to any path that
-   does not look like a test file, by `Write` or through the shell.
-2. The store recomputes the verdict from the evidence, so QA cannot pass itself.
-
-**Known limits of brake 1**, both failing in the safe direction: the test-path
-patterns are a convention, so a repo that keeps tests somewhere unusual will see
-a legitimate write denied; and `sed -i` is refused outright for QA even on a
-genuine test file, because recovering its target reliably is not something a
-hook should attempt. If QA sessions start reporting `an in-place edit` denials
-on valid test work, that is the cause.
-
-Revisit the Codex route only if Codex is signed in **and** a Codex-side
-enforcement path appears. Neither is true today.
 
 ## Next: the QA loop and worktrees
 
@@ -484,7 +488,7 @@ Nothing checks at runtime.
 - **Node 24 everywhere** (`nvm use 24`). npm 10.9.3 on Node 22 fails Foreman's install with an arborist crash.
 - **The panel never owns host chrome** — title bar, gutter, project rail, window frame stay Nimbalyst's. Foreman states its own name via an in-canvas masthead.
 - **Typography cannot reach host chrome.** The theme system carries 20 colors only. Serif is panel-scoped; the chrome stays system-sans. Accepted as a deliberate chrome-vs-canvas split.
-- **The board still does not watch the filesystem.** It loads on mount and on `reload()`. The modal now triggers a reload after every write, which covers everything Plan 3 introduced, but a ticket an agent changes while the board sits idle is invisible until something reloads. Note the trap found live: with no error banner there is **no Retry button**, so the only manual reload is reloading the renderer. Worth fixing once agents write during a session.
+- **The board does not watch the filesystem.** It loads on mount and on `reload()`; the modal reloads after every write it makes. See "Still to do" — with agents now writing during a session this has gone from a papercut to the next thing worth fixing.
 
 ## Still to do, carried over
 
@@ -620,5 +624,12 @@ comes from graphify's **git** `post-commit` hook. It misled me once.
 
 - `README.md` carried an uncommitted edit predating this work ("A new beginning" vs the original "A one-stop solution for all problems"), swept into commit `ca67ac0` by a `git add -A`. Revert it out if it should stand alone.
 - The app's theme was switched to Foreman Day during verification. Change it back in the theme picker if you want monokai.
-- Test tickets seeded into `~/Documents/GitHub/CCAR-P/.foreman/` during verification were removed; that repo's `git status` is clean.
-- **CCAR-P and the Nimbalyst Tutorial directory cannot be used as a CLI working directory** from an agent shell — both return `Operation not permitted` on listing, and `claude -p` with either as cwd dies with `EPERM`. Plan 4's BA verification ran with the Foreman repo as cwd and the store pointed at CCAR-P's workspace. Worth knowing before losing an hour to it.
+- **An Electron dev instance may still be running** with CDP on 9222, carrying the build as of 2026-09-01. Any change to `extension/` needs `npm run build` in the Nimbalyst checkout *and* a restart before it is live — a backend-module change in particular is only picked up on restart, and querying the MCP endpoint for the tool count is the quickest way to tell which build is loaded.
+- **`~/Documents/GitHub/CCAR-P/.foreman/FM-001` is a real ticket, left in place on purpose.** A genuine "update readme" request whose criteria and assumption ids were repaired through the store on 2026-09-01 — 26 criteria `AC-1`–`AC-26`, 12 assumptions `A-1`–`A-12`, verified at the time through the MCP endpoint and on screen. It sits at Dev with a `PASS auto` design gate, so it is the ready-made subject for exercising `Run Engineer` end to end. The synthetic `FM-002` from the Plan 4b pipeline run was removed; the directory still exists on disk.
+
+  **Caveat as of the last check: the app cannot currently read it** — see the TCC note under environment gotchas. The repair is on disk and was confirmed; the access is what broke. Fix the permission before concluding anything about the ticket.
+- **CCAR-P and the Nimbalyst Tutorial directory are TCC-restricted, and the restriction is not stable.** From an agent shell both return `Operation not permitted` on listing, and `claude -p` with either as cwd dies with `EPERM`; Plan 4's BA verification therefore ran with the Foreman repo as cwd and the store pointed at CCAR-P's workspace.
+
+  **On 2026-09-01 this started hitting the Electron app too**, which it had not earlier the same day: `foreman.list_tickets` returned `EPERM: operation not permitted, scandir '…/CCAR-P/.foreman'`, so the board shows its store-unreachable banner. Nothing in Foreman changed between the working and failing calls — several app restarts did. The likely cause is an unanswered macOS "would like to access files in your Documents folder" prompt on a later launch. **Before debugging a dead board, check whether the store path is readable at all**; grant Electron Full Disk Access, or point the workspace at a directory outside `~/Documents`, rather than looking for the bug in Foreman.
+
+  Two traps that follow from it: `ls` on a restricted directory can print nothing and exit 0, so it looks empty rather than forbidden — use `test -e`/`test -f`, which still work. And a `grep` of a file in there fails while `test -f` on the same file succeeds.
