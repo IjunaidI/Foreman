@@ -455,3 +455,164 @@ describe('writeTestReport', () => {
     expect(rec.ticket.stage).toBe('ba');
   });
 });
+
+describe('criteria and questions arrive in whatever shape the agent sent', () => {
+  // Observed live 2026-09-01: BA wrote 26 criteria as plain strings, because
+  // nothing declared the shape. Every id was undefined, so the modal rendered
+  // 26 blank rows, writeImplNotes rejected every `covers` id, and QA could
+  // never match a result to a criterion. The ticket was unworkable at Dev.
+  it('turns a bare string criterion into a usable one', async () => {
+    await createTicket(root, { title: 'update readme', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: ['README names all three exams', 'the gate lists four commands'] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.requirements!.criteria).toEqual([
+      { id: 'AC-1', text: 'README names all three exams', status: 'not_verified' },
+      { id: 'AC-2', text: 'the gate lists four commands', status: 'not_verified' },
+    ]);
+  });
+
+  it('keeps ids the agent did supply, and fills only the gaps', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [
+        { id: 'AC-7', text: 'already numbered', status: 'not_verified' },
+        { text: 'not numbered' },
+      ] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    const ids = (await readTicket(root, 'FM-001')).requirements!.criteria.map((c) => c.id);
+    expect(ids).toEqual(['AC-7', 'AC-8']);
+  });
+
+  it('preserves unknown keys on a criterion', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{ text: 'a thing', given: 'some state' }] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    const [c] = (await readTicket(root, 'FM-001')).requirements!.criteria;
+    expect((c as Record<string, unknown>).given).toBe('some state');
+  });
+
+  it('drops an entry with no text rather than showing a blank row', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{ text: 'a real one' }, {}, { text: '   ' }] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    expect((await readTicket(root, 'FM-001')).requirements!.criteria).toHaveLength(1);
+  });
+
+  // A criterion with no text is not a criterion, so a whole array of them is
+  // no criteria at all — and that holds the gate rather than advancing on junk.
+  it('holds the gate when nothing in the array was usable', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{}, { text: '  ' }] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.stage).toBe('ba');
+    expect(rec.ticket.gates.design).toBeUndefined();
+  });
+
+  it('turns a bare string question into one that holds the gate', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'a thing', status: 'not_verified' }],
+      questions: ['which format?'] as never,
+      assumptions: [],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    const [q] = rec.requirements!.questions;
+    expect(q).toMatchObject({ id: 'Q-1', text: 'which format?', answer: null });
+    expect(rec.ticket.stage).toBe('ba');
+  });
+
+  it('lets a normalised criterion carry impl notes, which the raw shape could not', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: ['the one thing'] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'] });
+    expect((await readTicket(root, 'FM-001')).ticket.stage).toBe('qa');
+  });
+});
+
+describe('id assignment across a whole array', () => {
+  // Found by an Engineer session blocked on FM-001: twelve assumptions all
+  // carried the id A-1. `nextId(merged.slice(0, i), 'A')` read the *raw input*
+  // prefix rather than the ids already assigned, so with nothing arriving
+  // pre-numbered every entry saw an empty prefix and got A-1.
+  it('numbers every assumption distinctly when none arrive with an id', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'a thing', status: 'not_verified' }],
+      questions: [],
+      assumptions: [
+        { text: 'one', basis: 'b1' },
+        { text: 'two', basis: 'b2' },
+        { text: 'three', basis: 'b3' },
+      ] as never,
+    });
+
+    const ids = (await readTicket(root, 'FM-001')).requirements!.assumptions.map((a) => a.id);
+    expect(ids).toEqual(['A-1', 'A-2', 'A-3']);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it('numbers around the ids that were supplied', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'a thing', status: 'not_verified' }],
+      questions: [],
+      assumptions: [
+        { text: 'one', basis: 'b1' },
+        { id: 'A-9', text: 'nine', basis: 'b2' },
+        { text: 'after nine', basis: 'b3' },
+      ] as never,
+    });
+
+    const ids = (await readTicket(root, 'FM-001')).requirements!.assumptions.map((a) => a.id);
+    expect(ids).toEqual(['A-1', 'A-9', 'A-10']);
+  });
+
+  it('numbers every criterion distinctly too', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: ['one', 'two', 'three'] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    const ids = (await readTicket(root, 'FM-001')).requirements!.criteria.map((c) => c.id);
+    expect(ids).toEqual(['AC-1', 'AC-2', 'AC-3']);
+  });
+});

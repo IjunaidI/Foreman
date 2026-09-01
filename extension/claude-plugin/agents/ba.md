@@ -58,7 +58,11 @@ If you cannot make a criterion testable, quantify it or drop it.
    basis, or — if it is genuinely undecidable from the repo — call
    `ask_question`.
 5. Call `write_requirements` once with:
-   - `criteria` — every acceptance criterion
+   - `criteria` — every acceptance criterion, each an **object** with `text`,
+     not a bare string: `{"text": "exports the session as a .md file"}`. Add an
+     `id` like `AC-1` if you want to control the numbering; leave it out and one
+     is assigned. A criterion with no `id` cannot be pointed at by the Engineer
+     or by QA, so the store fills that in rather than leaving it blank.
    - `assumptions` — every decision you took, each with `text` and `basis`
    - `completeness` — `complete` if an Engineer could start now; `partial` if
      you asked a question; `blocked` plus a one-sentence `reason` if the

@@ -30,6 +30,8 @@ export interface Criterion {
   status: CriterionStatus;
   /** Hash of the text QA actually verified. A mismatch means the text moved since. */
   verified_text_hash?: string;
+  /** Unknown keys survive every write — an agent may record more than we model. */
+  [key: string]: unknown;
 }
 
 export interface Question {
@@ -39,6 +41,8 @@ export interface Question {
   text: string;
   answer: string | null;
   answered_at: string | null;
+  /** Unknown keys survive every write — an agent may record more than we model. */
+  [key: string]: unknown;
 }
 
 /**

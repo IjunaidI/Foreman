@@ -55,6 +55,86 @@ async function exists(p: string): Promise<boolean> {
  * as `'unparseable'` so the caller can decide whether to surface it or hold —
  * the same three-way shape `reconcile` already uses for requirements.
  */
+/** The first string among the given keys, or '' — agents name this field variously. */
+function textOf(raw: unknown, keys: string[]): string {
+  if (typeof raw === 'string') return raw.trim();
+  if (typeof raw !== 'object' || raw === null) return '';
+  for (const k of keys) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return '';
+}
+
+const fields = (raw: unknown): Record<string, unknown> =>
+  typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+
+/**
+ * Coerce whatever an agent sent into criteria the rest of the pipeline can use.
+ *
+ * Observed live on 2026-09-01: BA wrote 26 criteria as plain strings, because
+ * nothing declared the shape — not the tool's `inputSchema`, not `agents/ba.md`.
+ * Assumptions came back correct from the same run purely because that one field
+ * happened to be documented. A string array is a fair reading of "acceptance
+ * criteria", so the shape is now declared *and* accepted defensively here: a
+ * prompt is not a contract, and the cost of getting this wrong is not cosmetic.
+ * An id-less criterion cannot be matched by `write_impl_notes` or by a QA
+ * result, so the ticket becomes unworkable while looking fine on the board.
+ *
+ * Unknown keys survive, ids the agent supplied are kept, and an entry with no
+ * text at all is dropped — a criterion with nothing to test is not a criterion,
+ * and a blank row is worse than an absent one.
+ */
+function normaliseCriteria(raw: unknown): Criterion[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Criterion[] = [];
+  for (const item of raw) {
+    const text = textOf(item, ['text', 'description', 'criterion', 'title']);
+    if (!text) continue;
+    const src = fields(item);
+    const status = src.status === 'verified' || src.status === 'failed' ? src.status : 'not_verified';
+    const id = typeof src.id === 'string' && src.id.trim() ? src.id.trim() : nextId(out, 'AC');
+    out.push({ ...src, id, text, status } as Criterion);
+  }
+  return out;
+}
+
+/** The same coercion for assumptions, which carry their evidence in `basis`. */
+function normaliseAssumptions(raw: unknown): Assumption[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Assumption[] = [];
+  for (const item of raw) {
+    const text = textOf(item, ['text', 'assumption', 'decision']);
+    if (!text) continue;
+    const src = fields(item);
+    const id = typeof src.id === 'string' && src.id.trim() ? src.id.trim() : nextId(out, 'A');
+    out.push({ ...src, id, text, basis: textOf(item, ['basis', 'evidence']) } as Assumption);
+  }
+  return out;
+}
+
+/** The same coercion for questions. An agent-sent question is always unanswered. */
+function normaliseQuestions(raw: unknown): Question[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Question[] = [];
+  for (const item of raw) {
+    const text = textOf(item, ['text', 'question']);
+    if (!text) continue;
+    const src = fields(item);
+    const id = typeof src.id === 'string' && src.id.trim() ? src.id.trim() : nextId(out, 'Q');
+    out.push({
+      ...src,
+      id,
+      text,
+      asked_by: typeof src.asked_by === 'string' ? src.asked_by : 'ba',
+      asked_at: typeof src.asked_at === 'string' ? src.asked_at : now(),
+      answer: typeof src.answer === 'string' ? src.answer : null,
+      answered_at: typeof src.answered_at === 'string' ? src.answered_at : null,
+    } as Question);
+  }
+  return out;
+}
+
 async function readRoleFile<T>(dir: string, name: string): Promise<T | null | 'unparseable'> {
   const file = path.join(dir, name);
   if (!(await exists(file))) return null;
@@ -252,17 +332,23 @@ export async function writeRequirements(
   // Omitting `assumptions` preserves what is on disk. A BA re-run that only
   // revises criteria must not erase the record of what it previously inferred —
   // that record is the entire post-hoc review surface for an unattended advance.
-  const merged: Assumption[] =
-    input.assumptions ?? (existing.assumptions as Assumption[] | undefined) ?? [];
-  const assumptions = merged.map((a, i) =>
-    a?.id ? a : { ...a, id: nextId(merged.slice(0, i), 'A') }
+  //
+  // Numbering accumulates into the output, not the input. The previous version
+  // read `merged.slice(0, i)` — the raw prefix — so when nothing arrived
+  // pre-numbered every entry saw a prefix with no ids and got `A-1`. Twelve
+  // identical ids reached disk before an Engineer session blocked on the
+  // ticket reported it.
+  const assumptions = normaliseAssumptions(
+    input.assumptions ?? (existing.assumptions as Assumption[] | undefined) ?? []
   );
 
   const data: Record<string, unknown> = {
     ...existing,
     completeness: input.completeness,
-    criteria: input.criteria,
-    questions: input.questions ?? (existing.questions as Question[] | undefined) ?? [],
+    criteria: normaliseCriteria(input.criteria),
+    questions: normaliseQuestions(
+      input.questions ?? (existing.questions as Question[] | undefined) ?? []
+    ),
     assumptions,
   };
   if (input.reason?.trim()) data.reason = input.reason.trim();
