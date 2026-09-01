@@ -1,7 +1,7 @@
 # Foreman — Status
 
 **Updated:** 2026-09-01
-**Branch:** `main`, working tree clean — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
+**Branch:** `main`, working tree clean, Plan 4b merged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
 **Phase:** Plans 1-4b complete. The pipeline runs end to end: Intake → BA → Dev → QA → Review, every stage derived from evidence on disk.
 **State:** 251 tests passing, both typechecks clean, all four graphify graphs built.
 
@@ -15,7 +15,7 @@ record for the current work is
 
 **First two minutes:**
 
-1. **Push. Nothing has ever reached the remote** — 40 commits, all five plans.
+1. **Push. Nothing has ever reached the remote** — every commit, all five plans.
    `git log --oneline origin/main..HEAD`, then `git push origin main`. A previous
    session's auto-mode classifier blocked `git push` outright; if that recurs,
    push from a terminal rather than fighting it.
@@ -438,7 +438,7 @@ Nothing checks at runtime.
 ## Still to do, carried over
 
 - **The host patch for launching into Foreman is NOT done.** Design is settled and the change is one line — the predicate at `App.tsx:921` currently reads `getPanelById(panelId)?.placement === 'sidebar'`; allowing `'fullscreen'` is the whole edit. It needs a `host-patches/` directory with the diff and a `CHANGELOG.md` for reapplication after upstream updates. Independent of every plan; can land any time.
-- **Nothing is pushed, ever.** Plans 1-4b are all merged into local `main`; 40 commits have never reached the remote. This is the single most important thing to do first — every plan's work exists on one machine only. A previous session's auto-mode classifier blocked `git push` outright, twice; push from a terminal rather than fighting it.
+- **Nothing is pushed, ever.** Plans 1-4b are all merged into local `main`; not one commit has reached the remote. This is the single most important thing to do first — every plan's work exists on one machine only. A previous session's auto-mode classifier blocked `git push` outright, twice; push from a terminal rather than fighting it.
 - **The board still does not watch the filesystem**, and agents now write during a session. Engineer and QA both change `.foreman/` from outside the panel, so the board is stale until something reloads it — and with no error banner there is no Retry button. This mattered less when only the modal wrote; it matters now.
 
 ## Environment gotchas found the hard way
