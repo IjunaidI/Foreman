@@ -3,7 +3,7 @@
 **Updated:** 2026-09-01
 **Branch:** `main`, working tree clean, Plan 4b merged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
 **Phase:** Plans 1-4b complete. The pipeline runs end to end: Intake → BA → Dev → QA → Review, every stage derived from evidence on disk.
-**State:** 251 tests passing, both typechecks clean, all four graphify graphs built.
+**State:** 261 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
 
@@ -31,7 +31,7 @@ record for the current work is
 ```bash
 nvm use 24                       # 24 everywhere; npm 10 on Node 22 fails to install
 cd ~/Documents/GitHub/Foreman
-npm run test:run                 # 251 tests, all passing (plain `npm test` watches)
+npm run test:run                 # 261 tests, all passing (plain `npm test` watches)
 npm run typecheck                # clean
 
 # Build the extension (from inside the Nimbalyst checkout)
@@ -110,7 +110,7 @@ were caught only by looking at the running app while tests were green.
 - **Why QA is not on Codex: `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md`**
 - **Host contracts observed live: `docs/host-contracts/2026-09-01-ba-session-tools.md`** — read this before touching agent or tool names
 
-**251 tests, both typechecks clean.** Source layout:
+**261 tests, both typechecks clean.** Source layout:
 
 ```
 extension/src/
@@ -271,6 +271,57 @@ redirection.
 - **`NOTES` and `TESTS` chips had been dead since Plan 2.** `ChipTag` rendered
   the labels; nothing produced them until these files existed, so a ticket at
   Review showed only `REQ`.
+
+### Two shape bugs found by agents working a real ticket (2026-09-01)
+
+Both surfaced on `FM-001` in CCAR-P — a genuine "update readme" ticket, not a
+fixture — and neither would have been caught by the suite as it stood.
+
+**BA wrote 26 criteria as plain strings.** Nothing declared the shape: the tool's
+`inputSchema` said `criteria: { type: 'array', description: 'Acceptance
+criteria' }` with no `items`, and `agents/ba.md` said only "every acceptance
+criterion". A string array is a fair reading. Assumptions came back correctly
+shaped from the same run purely because that one field *was* documented — which
+is the tell.
+
+It was not cosmetic. Every id was `undefined`, so:
+
+- the modal rendered 26 blank rows with nothing but a `?` glyph;
+- `write_impl_notes` rejected every `covers` id, because it validates against
+  the ids on disk — **the ticket could not leave Dev at all**;
+- `verdictFromResults` matches results to criteria by id, so QA could never have
+  passed it either.
+
+An Engineer session hit exactly this, probed a dozen id schemes, was refused
+each time, **declined to edit `.foreman/` directly to force it through**, and
+reported the ticket as unadvanceable. The guard held under pressure from an
+agent with a real reason to route around it.
+
+**That same session found the second bug: all twelve assumptions carried the id
+`A-1`.** `nextId(merged.slice(0, i), 'A')` read the *raw input* prefix rather
+than the ids already assigned, so when nothing arrived pre-numbered every entry
+saw an empty prefix and got `A-1`.
+
+Fixed at both ends, because a prompt is not a contract:
+
+1. **Declared** — every array in every tool schema now carries an `items` shape,
+   and `ba.md` spells out that a criterion is an object with `text`.
+2. **Coerced** — `normaliseCriteria` / `normaliseQuestions` / `normaliseAssumptions`
+   accept a bare string or an object under several plausible key names, keep
+   supplied ids, fill the gaps by accumulating into the *output*, preserve
+   unknown keys, and drop an entry with no text rather than rendering a blank
+   row. An array where nothing was usable holds the gate instead of advancing on
+   junk.
+
+`FM-001` was repaired through the store rather than by hand: 26 criteria now
+`AC-1`–`AC-26` with their text, 12 assumptions `A-1`–`A-12` with their basis,
+still at Dev with its gate intact.
+
+**The general lesson, worth keeping:** an agent-facing tool schema is the
+contract, and an undeclared array shape is an open question the agent will
+answer for you. `write_impl_notes` validated its input from the start and was
+fine; `write_requirements` did not and produced a ticket that looked healthy on
+the board and was unworkable underneath.
 
 ### The residual risk, stated plainly
 
