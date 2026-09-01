@@ -616,3 +616,97 @@ describe('id assignment across a whole array', () => {
     expect(ids).toEqual(['AC-1', 'AC-2', 'AC-3']);
   });
 });
+
+describe('writeRequirements and effort', () => {
+  const ac = (n: number): Criterion[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `AC-${i + 1}`, text: `criterion ${i + 1}`, status: 'not_verified' }));
+
+  it('records a declared effort that fits', async () => {
+    const id = await createTicket(root, { title: 'Fix the readme', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(2), effort: 'small' });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('small');
+    expect(rec.requirements?.effort_declared).toBeUndefined();
+  });
+
+  it('raises a declared effort the criteria do not fit, and keeps the declaration', async () => {
+    const id = await createTicket(root, { title: 'Fix the readme', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(5), effort: 'small' });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+    expect(rec.requirements?.effort_declared).toBe('small');
+  });
+
+  it('raises small on an open question', async () => {
+    const id = await createTicket(root, { title: 'Fix the readme', summary: '' });
+    await writeRequirements(root, id, {
+      completeness: 'partial',
+      criteria: ac(1),
+      effort: 'small',
+      questions: [{ id: 'Q-1', asked_by: 'ba', asked_at: '2026-09-02T09:00:00.000Z', text: 'Which readme?', answer: null, answered_at: null }],
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+    expect(rec.requirements?.effort_declared).toBe('small');
+  });
+
+  it('reads an omitted effort as standard', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(1) });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+    expect(rec.requirements?.effort_declared).toBeUndefined();
+  });
+
+  it('reads an unrecognised effort as standard', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(1), effort: 'medium' });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+  });
+
+  it('re-resolves a re-run that omits effort from the declaration on disk', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(2), effort: 'small' });
+    // BA re-runs after a send-back and revises the criteria without restating the effort.
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(6) });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+    expect(rec.requirements?.effort_declared).toBe('small');
+  });
+
+  it('clears a stale mismatch when a re-run fits again', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(5), effort: 'small' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(2), effort: 'small' });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('small');
+    expect(rec.requirements?.effort_declared).toBeUndefined();
+  });
+
+  it('never lowers: full with one criterion stays full', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(1), effort: 'full' });
+    expect((await readTicket(root, id)).requirements?.effort).toBe('full');
+  });
+
+  it('defaults a legacy file with no effort field to standard on read', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await mkdir(path.join(root, '.foreman', id), { recursive: true });
+    await writeFile(
+      path.join(root, '.foreman', id, 'requirements.md'),
+      '---\ncompleteness: complete\ncriteria:\n  - id: AC-1\n    text: it exports\n    status: not_verified\nquestions: []\nassumptions: []\n---\n',
+      'utf8'
+    );
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+  });
+
+  it('does not change whether the ticket advances', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(12), effort: 'small' });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('full');
+    expect(rec.ticket.stage).toBe('dev');
+  });
+});

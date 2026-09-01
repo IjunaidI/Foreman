@@ -5,6 +5,7 @@ import { gateDecision } from './gateDecision';
 import { deriveStage } from './stageDecision';
 import { criterionHash } from './hash';
 import { verdictFromResults, worseOf } from './verdictDecision';
+import { resolveEffort, isEffort } from './effortDecision';
 import type {
   TicketFile, RequirementsFile, TicketRecord, Criterion, Question, GateRecord,
   Completeness, Assumption, ImplNotesFile, TestReportFile, CriterionResult,
@@ -202,6 +203,8 @@ export async function readTicket(root: string, id: string): Promise<TicketRecord
   if (await exists(reqPath)) {
     try {
       requirements = parseFrontmatter<RequirementsFile>(await readFile(reqPath, 'utf8')).data;
+      // Files written before Plan 7 have no effort. Standard is what they were.
+      if (!isEffort(requirements.effort)) requirements.effort = 'standard';
     } catch (err) {
       if (err instanceof FrontmatterError) {
         return {
@@ -312,6 +315,8 @@ export async function writeRequirements(
     assumptions?: Assumption[];
     reason?: string;
     context?: string;
+    /** Whatever BA declared. `unknown` on purpose: the store decides what is recorded. */
+    effort?: unknown;
   }
 ): Promise<void> {
   const file = path.join(ticketDir(root, id), REQUIREMENTS);
@@ -342,15 +347,36 @@ export async function writeRequirements(
     input.assumptions ?? (existing.assumptions as Assumption[] | undefined) ?? []
   );
 
+  const criteria = normaliseCriteria(input.criteria);
+  const questions = normaliseQuestions(
+    input.questions ?? (existing.questions as Question[] | undefined) ?? []
+  );
+
+  // Effort follows the same merge rule as assumptions: omitted means "what I
+  // said last time". The declaration is taken from disk and re-resolved
+  // against the new counts, so a revised criteria list can still raise the
+  // label. A stale `effort_declared` is dropped first so it cannot survive a
+  // re-run that fits again.
+  const declared =
+    input.effort !== undefined
+      ? input.effort
+      : (existing.effort_declared ?? existing.effort);
+  const resolved = resolveEffort(declared, {
+    criteria: criteria.length,
+    assumptions: assumptions.length,
+    questions: questions.filter((q) => q.answer === null || q.answer === undefined).length,
+  });
+
   const data: Record<string, unknown> = {
     ...existing,
     completeness: input.completeness,
-    criteria: normaliseCriteria(input.criteria),
-    questions: normaliseQuestions(
-      input.questions ?? (existing.questions as Question[] | undefined) ?? []
-    ),
+    criteria,
+    questions,
     assumptions,
+    effort: resolved.effort,
   };
+  delete data.effort_declared;
+  if (resolved.declared) data.effort_declared = resolved.declared;
   if (input.reason?.trim()) data.reason = input.reason.trim();
 
   const nextBody = input.context !== undefined ? `\n## Context\n\n${input.context}\n` : body;
