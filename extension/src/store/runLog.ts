@@ -46,10 +46,23 @@ function clip(s: string, limit: number): string {
   return s.length > limit ? `${s.slice(0, limit)}…` : s;
 }
 
-/** One tool call as a sentence a person would say. Tool names never leak except for a tool this does not know. */
-export function summarise(name: string, input: Record<string, unknown>, base: string): string {
+/** Tool calls that are plumbing, not work. A person gains nothing from seeing them. */
+const HIDDEN: ReadonlySet<string> = new Set(['ToolSearch']);
+
+/**
+ * One tool call as a sentence a person would say, or null for plumbing. A
+ * tool this does not know keeps its name; another server's MCP tool is read
+ * as words, because `mcp__nimbalyst__update_session_meta` is not a sentence.
+ */
+export function summarise(name: string, input: Record<string, unknown>, base: string): string | null {
+  if (HIDDEN.has(name)) return null;
   const foreman = /__foreman_([a-z_]+)$/.exec(name);
   if (foreman) return FOREMAN_TOOL_WORDS[foreman[1]] ?? foreman[1].replace(/_/g, ' ');
+  const mcp = /^mcp__[^_]+(?:_[^_]+)*__([a-z0-9_]+)$/i.exec(name);
+  if (mcp) {
+    const words = mcp[1].replace(/_/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
 
   switch (name) {
     case 'Read':
@@ -102,7 +115,8 @@ export function eventsFromLines(lines: string[], base: string): RunEvent[] {
         const input = typeof part.input === 'object' && part.input !== null
           ? (part.input as Record<string, unknown>)
           : {};
-        out.push({ at, kind: 'tool', summary: summarise(part.name, input, base) });
+        const summary = summarise(part.name, input, base);
+        if (summary) out.push({ at, kind: 'tool', summary });
       } else if (part.type === 'text' && typeof part.text === 'string') {
         const first = part.text.split('\n').find((l) => l.trim())?.trim() ?? '';
         if (first) out.push({ at, kind: 'text', summary: clip(first, TEXT_LIMIT) });

@@ -42,7 +42,15 @@ describe('summarise', () => {
   });
 
   it('falls back to the tool name for one it does not know', () => {
-    expect(summarise('ToolSearch', { query: 'x' }, WS)).toBe('ToolSearch');
+    expect(summarise('WebFetch', { url: 'x' }, WS)).toBe('WebFetch');
+  });
+
+  // Seen live: a non-technical reader was shown `ToolSearch` and
+  // `mcp__nimbalyst__update_session_meta`. Plumbing is hidden; another
+  // server's tool is read as words.
+  it('hides plumbing and reads an unknown MCP tool as words', () => {
+    expect(summarise('ToolSearch', { query: 'x' }, WS)).toBeNull();
+    expect(summarise('mcp__nimbalyst__update_session_meta', {}, WS)).toBe('Update session meta');
   });
 });
 
@@ -54,6 +62,7 @@ describe('eventsFromLines', () => {
   it('turns assistant tool calls and text into events, in file order', () => {
     const lines = [
       line({ type: 'queue-operation', operation: 'enqueue', content: 'Use the foreman:engineer subagent…' }),
+      assistant('2026-09-02T09:59:59.000Z', [{ type: 'tool_use', name: 'ToolSearch', input: { query: 'select:x' } }]),
       assistant('2026-09-02T10:00:00.000Z', [{ type: 'text', text: 'Reading the ticket first.\nThen the code.' }]),
       line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result' }] } }),
       assistant('2026-09-02T10:00:05.000Z', [{ type: 'tool_use', name: 'Edit', input: { file_path: `${WS}/README.md` } }]),
