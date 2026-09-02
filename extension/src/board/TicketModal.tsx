@@ -10,6 +10,7 @@ import { GateActions } from './GateActions';
 import { useTicketDetail } from './useTicketDetail';
 import { startRole, type RoleId } from './agentSession';
 import { STAGES } from './stages';
+import { manualRun } from './transitions';
 import type { StageId } from './types';
 
 const TITLE_ID = 'foreman-modal-title';
@@ -94,15 +95,7 @@ export function TicketModal({
   // stage — which is itself derived from what is on disk. No separate rule to
   // keep in step with the store. Re-running BA is also the other half of the
   // recall loop: `Send back to BA` returns the ticket, and this picks it up.
-  const nextRole: RoleId | null = malformed
-    ? null
-    : ticket.stage === 'intake' || ticket.stage === 'ba'
-      ? 'ba'
-      : ticket.stage === 'dev'
-        ? 'engineer'
-        : ticket.stage === 'qa'
-          ? 'qa'
-          : null;
+  const nextRole = manualRun(record);
 
   return (
     <ForemanDialog labelledBy={TITLE_ID} testId="ticket-modal" onClose={onClose}>
