@@ -4,6 +4,9 @@ export type StageId = 'intake' | 'ba' | 'dev' | 'qa' | 'review';
 
 export type GateId = 'design' | 'verdict';
 
+/** The three agent roles. Lives here, not in agentSession, so pure modules can name it. */
+export type RoleId = 'ba' | 'engineer' | 'qa';
+
 /** BMAD gate semantics. A criterion with no runnable assertion is NOT_VERIFIED. */
 export type GateVerdict = 'PASS' | 'CONCERNS' | 'FAIL' | 'WAIVED' | 'NOT_VERIFIED';
 

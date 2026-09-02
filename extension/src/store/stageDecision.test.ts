@@ -30,11 +30,48 @@ describe('deriveStage', () => {
       .toBe('review');
   });
 
-  it('holds at QA on every verdict that is not a pass', () => {
-    for (const v of ['FAIL', 'CONCERNS', 'NOT_VERIFIED'] as const) {
-      expect(deriveStage({ design: gate('PASS'), implemented: true, verdict: gate(v, 'qa') }))
-        .toBe('qa');
+  it('sends CONCERNS to Review — everything passed; a person reads the concern there', () => {
+    expect(deriveStage({ design: gate('PASS'), implemented: true, verdict: gate('CONCERNS', 'qa') }))
+      .toBe('review');
+  });
+
+  it('sends a failed verdict back to Dev while attempts remain', () => {
+    for (const v of ['FAIL', 'NOT_VERIFIED'] as const) {
+      expect(deriveStage({
+        design: gate('PASS'), implemented: true, verdict: gate(v, 'qa'),
+        retry: { attempt: 1, limit: 3 },
+      })).toBe('dev');
     }
+  });
+
+  it('treats a missing retry record as attempts remaining', () => {
+    expect(deriveStage({ design: gate('PASS'), implemented: true, verdict: gate('FAIL', 'qa') }))
+      .toBe('dev');
+  });
+
+  it('holds at QA once attempts are exhausted', () => {
+    expect(deriveStage({
+      design: gate('PASS'), implemented: true, verdict: gate('FAIL', 'qa'),
+      retry: { attempt: 3, limit: 3 },
+    })).toBe('qa');
+  });
+
+  // Engineer re-worked after the failure: the notes are newer than the verdict,
+  // so it is QA's turn again, regardless of attempts.
+  it('sends a ticket re-worked after a failure back to QA', () => {
+    const verdict = { ...gate('FAIL', 'qa'), at: '2026-09-02T10:00:00.000Z' };
+    expect(deriveStage({
+      design: gate('PASS'), implemented: true, implementedAt: '2026-09-02T10:05:00.000Z',
+      verdict, retry: { attempt: 1, limit: 3 },
+    })).toBe('qa');
+  });
+
+  it('does not count notes older than the verdict as re-work', () => {
+    const verdict = { ...gate('FAIL', 'qa'), at: '2026-09-02T10:00:00.000Z' };
+    expect(deriveStage({
+      design: gate('PASS'), implemented: true, implementedAt: '2026-09-02T09:55:00.000Z',
+      verdict, retry: { attempt: 1, limit: 3 },
+    })).toBe('dev');
   });
 
   // The reason this module exists. Losing evidence must walk the ticket back to

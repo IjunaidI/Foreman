@@ -391,7 +391,8 @@ describe('writeTestReport', () => {
 
     const rec = await readTicket(root, 'FM-001');
     expect(rec.ticket.gates.verdict?.verdict).toBe('NOT_VERIFIED');
-    expect(rec.ticket.stage).toBe('qa');
+    // An unverified verdict is a failed attempt: Engineer's turn, per the QA loop.
+    expect(rec.ticket.stage).toBe('dev');
   });
 
   it('keeps a claimed CONCERNS even when every result verified', async () => {
@@ -406,7 +407,8 @@ describe('writeTestReport', () => {
 
     const rec = await readTicket(root, 'FM-001');
     expect(rec.ticket.gates.verdict?.verdict).toBe('CONCERNS');
-    expect(rec.ticket.stage).toBe('qa');
+    // Everything passed; the concern is for a person to read at Review.
+    expect(rec.ticket.stage).toBe('review');
   });
 
   it('refuses a waiver from an agent', async () => {
@@ -708,5 +710,78 @@ describe('writeRequirements and effort', () => {
     const rec = await readTicket(root, id);
     expect(rec.requirements?.effort).toBe('full');
     expect(rec.ticket.stage).toBe('dev');
+  });
+});
+
+describe('the QA loop', () => {
+  const criteria: Criterion[] = [{ id: 'AC-1', text: 'it exports', status: 'not_verified' }];
+  const pass = { id: 'AC-1', status: 'verified' as const, evidence: 'export.test.ts:4' };
+  const fail = { id: 'AC-1', status: 'failed' as const, evidence: 'export.test.ts:4 threw' };
+
+  async function implemented(): Promise<string> {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria, effort: 'small' });
+    await writeImplNotes(root, id, { covers: ['AC-1'], notes: 'built' });
+    return id;
+  }
+
+  it('stamps impl notes with when they were written', async () => {
+    const id = await implemented();
+    const rec = await readTicket(root, id);
+    expect(rec.implNotes?.written_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('counts an attempt on FAIL and sends the ticket back to Dev', async () => {
+    const id = await implemented();
+    await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.retry.attempt).toBe(1);
+    expect(rec.ticket.stage).toBe('dev');
+  });
+
+  it('counts an attempt on NOT_VERIFIED too', async () => {
+    const id = await implemented();
+    await writeTestReport(root, id, { verdict: 'PASS', results: [] });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.gates.verdict?.verdict).toBe('NOT_VERIFIED');
+    expect(rec.ticket.retry.attempt).toBe(1);
+    expect(rec.ticket.stage).toBe('dev');
+  });
+
+  it('does not count an attempt on PASS or CONCERNS', async () => {
+    const id = await implemented();
+    await writeTestReport(root, id, { verdict: 'CONCERNS', results: [pass] });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.retry.attempt).toBe(0);
+    expect(rec.ticket.stage).toBe('review');
+  });
+
+  it('returns to QA once Engineer writes new notes after a failure', async () => {
+    const id = await implemented();
+    await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
+    // The clock has to move: written_at must be strictly after the verdict's at.
+    await new Promise((r) => setTimeout(r, 5));
+    await writeImplNotes(root, id, { covers: ['AC-1'], notes: 'fixed' });
+    expect((await readTicket(root, id)).ticket.stage).toBe('qa');
+  });
+
+  it('holds at QA when the limit is reached', async () => {
+    const id = await implemented();
+    for (let i = 0; i < 3; i++) {
+      await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
+      await new Promise((r) => setTimeout(r, 5));
+      await writeImplNotes(root, id, { covers: ['AC-1'], notes: `try ${i}` });
+    }
+    await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.retry.attempt).toBe(4);
+    expect(rec.ticket.stage).toBe('qa');
+  });
+
+  it('resets the attempt count when a person sends the ticket back to BA', async () => {
+    const id = await implemented();
+    await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
+    await recallTicket(root, id, 'criteria were wrong');
+    expect((await readTicket(root, id)).ticket.retry.attempt).toBe(0);
   });
 });

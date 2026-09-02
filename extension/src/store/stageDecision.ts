@@ -1,5 +1,6 @@
 import type { GateRecord } from './ticketSchema';
 import type { GateVerdict, StageId } from '../board/types';
+import { DEFAULT_RETRY_LIMIT } from '../board/types';
 
 /** Verdicts that let a ticket through a gate. Mirrors `PASSING` in board/transitions.ts. */
 const PASSING: ReadonlySet<GateVerdict> = new Set<GateVerdict>(['PASS', 'WAIVED']);
@@ -9,6 +10,9 @@ export interface StageInputs {
   verdict?: GateRecord;
   /** Whether impl-notes.md exists and names at least one criterion. */
   implemented: boolean;
+  /** `written_at` of impl-notes.md, when it has one. */
+  implementedAt?: string;
+  retry?: { attempt: number; limit: number };
 }
 
 /**
@@ -18,12 +22,23 @@ export interface StageInputs {
  * a gate or a file walks back to the stage that produces it rather than sitting
  * downstream with nothing behind it. Nothing here consults the stage currently
  * recorded on the ticket — that is the point. Stage is derived, never
- * commanded, and the old "keep the current stage" fallback was the one clause
- * that broke it.
+ * commanded.
+ *
+ * The QA loop (spec A13) is the last three clauses. A failed verdict sends the
+ * ticket to Dev while attempts remain; impl notes newer than that verdict mean
+ * Engineer has re-worked, so it is QA's turn again; an exhausted ticket holds
+ * at QA where the red retry chip surfaces it. CONCERNS reaches Review: every
+ * criterion passed, and the concern is for a person to read there.
  */
-export function deriveStage({ design, verdict, implemented }: StageInputs): StageId {
+export function deriveStage({
+  design, verdict, implemented, implementedAt, retry,
+}: StageInputs): StageId {
   if (!design || !PASSING.has(design.verdict)) return 'ba';
   if (!implemented) return 'dev';
   if (!verdict) return 'qa';
-  return PASSING.has(verdict.verdict) ? 'review' : 'qa';
+  if (PASSING.has(verdict.verdict) || verdict.verdict === 'CONCERNS') return 'review';
+  if (implementedAt && implementedAt > verdict.at) return 'qa';
+  const attempt = retry?.attempt ?? 0;
+  const limit = retry?.limit ?? DEFAULT_RETRY_LIMIT;
+  return attempt < limit ? 'dev' : 'qa';
 }

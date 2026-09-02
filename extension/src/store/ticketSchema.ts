@@ -1,4 +1,4 @@
-import type { StageId, GateId, GateVerdict } from '../board/types';
+import type { StageId, GateId, GateVerdict, RoleId } from '../board/types';
 
 /** Who recorded a gate. `auto` means it advanced unattended — the board shows this differently. */
 export type GateAuthor = 'human' | 'auto' | 'qa';
@@ -10,6 +10,20 @@ export interface GateRecord {
   reason?: string;
 }
 
+/**
+ * One agent session on a ticket. `run` is the one in flight; `runs` is the
+ * history. Written by `prepare_run` / `finish_run`, never by an agent, and
+ * never bumping `updated` — the autopilot's spin guard compares `updated`
+ * against `ended_at`, so bookkeeping must not count as a change.
+ */
+export interface RunRecord {
+  role: RoleId;
+  started_at: string;
+  ended_at?: string;
+  /** The Nimbalyst session id, which is also the CLI transcript's file name. */
+  session_id?: string;
+}
+
 /** Frontmatter of ticket.md. Index signature keeps unknown keys alive across writes. */
 export interface TicketFile {
   id: string;
@@ -19,6 +33,8 @@ export interface TicketFile {
   updated: string;
   gates: Partial<Record<GateId, GateRecord>>;
   retry: { attempt: number; limit: number };
+  run?: RunRecord;
+  runs?: RunRecord[];
   [key: string]: unknown;
 }
 
@@ -116,6 +132,8 @@ export interface ImplNotesFile {
   covers: string[];
   /** The branch the work sits on. Optional until worktrees land (Plan 8, spec A13). */
   branch?: string;
+  /** Set by the store on every write. `deriveStage` compares it with the verdict's `at`. */
+  written_at?: string;
   [key: string]: unknown;
 }
 

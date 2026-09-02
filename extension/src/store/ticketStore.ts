@@ -147,11 +147,20 @@ async function readRoleFile<T>(dir: string, name: string): Promise<T | null | 'u
   }
 }
 
-/** Whether impl-notes.md exists and names at least one criterion. */
-async function isImplemented(dir: string): Promise<boolean> {
+/** What impl-notes.md proves: that it exists and names a criterion, and when it was written. */
+async function implEvidence(dir: string): Promise<{ implemented: boolean; implementedAt?: string }> {
   const notes = await readRoleFile<ImplNotesFile>(dir, IMPL_NOTES);
-  return notes !== null && notes !== 'unparseable'
+  const implemented = notes !== null && notes !== 'unparseable'
     && Array.isArray(notes.covers) && notes.covers.length > 0;
+  const implementedAt =
+    implemented && typeof (notes as ImplNotesFile).written_at === 'string'
+      ? (notes as ImplNotesFile).written_at
+      : undefined;
+  return { implemented, implementedAt };
+}
+
+async function isImplemented(dir: string): Promise<boolean> {
+  return (await implEvidence(dir)).implemented;
 }
 
 async function writeTicketFile(root: string, id: string, data: TicketFile, body: string): Promise<void> {
@@ -300,7 +309,8 @@ async function reconcile(root: string, id: string): Promise<void> {
   ticket.stage = deriveStage({
     design: ticket.gates.design,
     verdict: ticket.gates.verdict,
-    implemented: await isImplemented(dir),
+    ...(await implEvidence(dir)),
+    retry: ticket.retry,
   });
   await writeTicketFile(root, id, ticket, body);
 }
@@ -424,7 +434,8 @@ export async function setDesignGate(
   ticket.stage = deriveStage({
     design: ticket.gates.design,
     verdict: ticket.gates.verdict,
-    implemented: await isImplemented(dir),
+    ...(await implEvidence(dir)),
+    retry: ticket.retry,
   });
 
   await writeTicketFile(root, id, ticket, body);
@@ -443,6 +454,8 @@ export async function recallTicket(root: string, id: string, reason: string): Pr
   delete ticket.gates.verdict;
   ticket.stage = 'ba';
   ticket.recall_reason = reason.trim();
+  // A person re-opening the requirements starts the loop over.
+  ticket.retry = { ...(ticket.retry ?? { attempt: 0, limit: 3 }), attempt: 0 };
   await writeTicketFile(root, id, ticket, body);
 
   // Reopen requirements so BA is asked to revise rather than re-assert completeness.
@@ -535,9 +548,11 @@ export async function writeImplNotes(
   }
 
   const existing = await readRoleFile<Record<string, unknown>>(dir, IMPL_NOTES);
+  const writtenAt = now();
   const data: Record<string, unknown> = {
     ...(existing && existing !== 'unparseable' ? existing : {}),
     covers: input.covers,
+    written_at: writtenAt,
   };
   if (input.branch?.trim()) data.branch = input.branch.trim();
 
@@ -550,6 +565,8 @@ export async function writeImplNotes(
     design: ticket.gates.design,
     verdict: ticket.gates.verdict,
     implemented: true,
+    implementedAt: writtenAt,
+    retry: ticket.retry,
   });
   await writeTicketFile(root, id, ticket, body);
 }
@@ -623,10 +640,17 @@ export async function writeTestReport(
   await writeAtomic(reqPath, serializeFrontmatter(requirements, reqBody));
 
   ticket.gates.verdict = { verdict, at: now(), by: 'qa' };
+  // A failure that Engineer will be asked to fix is an attempt. CONCERNS is not:
+  // everything passed. The count is what bounds the loop.
+  if (verdict === 'FAIL' || verdict === 'NOT_VERIFIED') {
+    const retry = ticket.retry ?? { attempt: 0, limit: 3 };
+    ticket.retry = { ...retry, attempt: retry.attempt + 1 };
+  }
   ticket.stage = deriveStage({
     design: ticket.gates.design,
     verdict: ticket.gates.verdict,
-    implemented: true,
+    ...(await implEvidence(dir)),
+    retry: ticket.retry,
   });
   await writeTicketFile(root, id, ticket, body);
 }
