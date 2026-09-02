@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getTicket, answerQuestion, setDesignGate, recallTicket } from './foremanClient';
+import { inFlight } from './transitions';
+import { roleRunningFor } from './agentSession';
 import type { TicketRecord } from '../store/ticketSchema';
 import type { GateVerdict } from './types';
+
+const DETAIL_POLL_MS = 3000;
 
 const requirementsPath = (id: string) => `.foreman/${id}/requirements.md`;
 const ticketPath = (id: string) => `.foreman/${id}/ticket.md`;
@@ -57,13 +61,19 @@ export function useTicketDetail(id: string | null, onChanged: () => void): Ticke
       return;
     }
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setLoading(true);
-    void (async () => {
+    const load = async () => {
       try {
         const next = await getTicket(id);
         if (cancelled) return;
         setRecord(next);
         setError(null);
+        // While a session is on this ticket, what the modal shows goes stale
+        // in seconds. Re-read quietly — no loading state, no flicker.
+        if (inFlight(next) || roleRunningFor(id)) {
+          timer = setTimeout(() => { void load(); }, DETAIL_POLL_MS);
+        }
       } catch (err) {
         if (cancelled) return;
         setRecord(null);
@@ -71,8 +81,12 @@ export function useTicketDetail(id: string | null, onChanged: () => void): Ticke
       } finally {
         if (!cancelled) setLoading(false);
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    void load();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [id]);
 
   const run = useCallback(

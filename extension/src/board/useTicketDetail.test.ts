@@ -125,3 +125,33 @@ describe('useTicketDetail', () => {
     });
   });
 });
+
+describe('polling while in flight', () => {
+  it('re-reads its ticket every three seconds while a run is recorded on it', async () => {
+    vi.useFakeTimers();
+    try {
+      const live = rec({ ticket: { ...rec().ticket, run: { role: 'ba', started_at: new Date().toISOString() } } });
+      const call = backend({ get_ticket: () => live });
+      renderHook(() => useTicketDetail('FM-003', () => {}));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(call).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(call).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not poll a ticket with nothing running', async () => {
+    vi.useFakeTimers();
+    try {
+      const call = backend({ get_ticket: () => rec() });
+      renderHook(() => useTicketDetail('FM-003', () => {}));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+      expect(call).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { useTickets } from './useTickets';
+import { useTickets, pollInterval, BUSY_MS, IDLE_MS } from './useTickets';
 import { setForemanServices } from './foremanClient';
 import type { ForemanHost } from '../host';
 
@@ -52,5 +52,39 @@ describe('useTickets', () => {
     act(() => result.current.reload());
     await waitFor(() => expect(result.current.error).toBeNull());
     expect(result.current.tickets).toHaveLength(1);
+  });
+});
+
+const running = (id: string) => ({
+  ...rec(id),
+  ticket: { ...rec(id).ticket, run: { role: 'engineer', started_at: new Date().toISOString() } },
+});
+
+describe('polling', () => {
+  it('polls fast while a ticket is in flight and slowly otherwise', () => {
+    expect(pollInterval([rec('FM-001') as never])).toBe(IDLE_MS);
+    expect(pollInterval([running('FM-001') as never])).toBe(BUSY_MS);
+  });
+
+  it('re-reads the store on its own', async () => {
+    vi.useFakeTimers();
+    try {
+      const call = withBackend(async () => ({ tickets: [running('FM-001')] }));
+      renderHook(() => useTickets(host));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(call).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(BUSY_MS); });
+      expect(call).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('re-reads when the window regains focus', async () => {
+    const call = withBackend(async () => ({ tickets: [] }));
+    renderHook(() => useTickets(host));
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
   });
 });
