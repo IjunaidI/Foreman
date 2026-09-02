@@ -132,6 +132,10 @@ export function TicketModal({
               const started = startRole(nextRole, ticket.id, (message) => {
                 setRunError(message);
                 setRunning(null);
+              }, {
+                attempt: retry.attempt,
+                limit: retry.limit,
+                onSettled: () => { setRunning(null); onChanged(); },
               });
               if (started) setRunning(nextRole);
             }}

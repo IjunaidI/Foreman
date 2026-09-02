@@ -1,4 +1,5 @@
-import { getForemanServices, ForemanBackendUnavailable } from './foremanClient';
+import { getForemanServices, ForemanBackendUnavailable, prepareRun, finishRun } from './foremanClient';
+import type { RoleId } from './types';
 
 /**
  * 'claude-code' is the Claude Code CLI running on the Max subscription.
@@ -9,7 +10,15 @@ import { getForemanServices, ForemanBackendUnavailable } from './foremanClient';
  */
 const PROVIDER = 'claude-code' as const;
 
-export type RoleId = 'ba' | 'engineer' | 'qa';
+export type { RoleId };
+
+export interface RunOptions {
+  /** Set when Engineer is re-run after a failed verdict; names the failure in the prompt. */
+  attempt?: number;
+  limit?: number;
+  /** Fires after the run ends however it ends. How a finished session reloads the board. */
+  onSettled?: () => void;
+}
 
 /**
  * Each role's subagent address and the sentence that summons it.
@@ -34,17 +43,36 @@ const ROLES: Record<RoleId, { agent: string; verb: string; label: string }> = {
  * run with every tool granted. The PreToolUse guard in the plugin is the
  * backstop for when that request is ignored.
  */
-export async function runRole(role: RoleId, ticketId: string): Promise<string> {
+/** The sentence that summons a role. The re-run form names the failure so Engineer reads the report first. */
+function promptFor(role: RoleId, ticketId: string, opts: RunOptions): string {
+  const { agent, verb } = ROLES[role];
+  if (role === 'engineer' && opts.attempt && opts.attempt > 0) {
+    const limit = opts.limit ?? 3;
+    return `QA failed Foreman ticket ${ticketId} on attempt ${opts.attempt} of ${limit}. Use the ${agent} subagent to fix it.`;
+  }
+  return `Use the ${agent} subagent to ${verb} Foreman ticket ${ticketId}.`;
+}
+
+export async function runRole(role: RoleId, ticketId: string, opts: RunOptions = {}): Promise<string> {
   const ai = getForemanServices()?.ai;
   if (!ai?.sendPrompt) throw new ForemanBackendUnavailable();
 
-  const { agent, verb, label } = ROLES[role];
-  const { sessionId } = await ai.sendPrompt({
-    prompt: `Use the ${agent} subagent to ${verb} Foreman ticket ${ticketId}.`,
-    sessionName: `${label} · ${ticketId}`,
-    provider: PROVIDER,
-  });
-  return sessionId;
+  // The store's record of the run in flight. If this throws the store is down
+  // and the session could not work either, so the throw is the right outcome.
+  await prepareRun(ticketId, role);
+
+  let sessionId: string | undefined;
+  try {
+    ({ sessionId } = await ai.sendPrompt({
+      prompt: promptFor(role, ticketId, opts),
+      sessionName: `${ROLES[role].label} · ${ticketId}`,
+      provider: PROVIDER,
+    }));
+    return sessionId;
+  } finally {
+    // Closing the record must not mask the session's own failure.
+    await finishRun(ticketId, sessionId).catch(() => undefined);
+  }
 }
 
 /**
@@ -80,19 +108,37 @@ export function isRoleRunning(role: RoleId, ticketId: string): boolean {
 export function startRole(
   role: RoleId,
   ticketId: string,
-  onError: (message: string) => void
+  onError: (message: string) => void,
+  opts: RunOptions = {}
 ): boolean {
   const k = key(role, ticketId);
   if (inFlight.has(k)) return false;
   inFlight.add(k);
-  void runRole(role, ticketId)
+  void runRole(role, ticketId, opts)
     .catch((err) => onError((err as Error).message))
-    .finally(() => inFlight.delete(k));
+    .finally(() => {
+      inFlight.delete(k);
+      opts.onSettled?.();
+    });
   return true;
+}
+
+/** Whether any role is running on any ticket. The board polls faster while this is true. */
+export function anyRoleRunning(): boolean {
+  return inFlight.size > 0;
+}
+
+/** The role running on this ticket, if one is. */
+export function roleRunningFor(ticketId: string): RoleId | null {
+  for (const k of inFlight) {
+    const [role, id] = k.split(':') as [RoleId, string];
+    if (id === ticketId) return role;
+  }
+  return null;
 }
 
 /** Kept so the intake path and its tests do not have to change. */
 export const runBA = (ticketId: string) => runRole('ba', ticketId);
 export const isBARunning = (ticketId: string) => isRoleRunning('ba', ticketId);
-export const startBA = (ticketId: string, onError: (message: string) => void) =>
-  startRole('ba', ticketId, onError);
+export const startBA = (ticketId: string, onError: (message: string) => void, opts?: RunOptions) =>
+  startRole('ba', ticketId, onError, opts);

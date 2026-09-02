@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TicketModal } from './TicketModal';
 import { setForemanServices } from './foremanClient';
+import { isBARunning } from './agentSession';
 import type { TicketRecord } from '../store/ticketSchema';
 
 beforeEach(() => setForemanServices(null));
@@ -208,23 +209,38 @@ describe('TicketModal', () => {
     expect(sendPrompt.mock.calls[0][0].prompt).toContain('FM-003');
   });
   it('will not spawn a second BA session from a double click', async () => {
-    const sendPrompt = vi.fn(async (_o: PromptOptions) => ({ sessionId: 's1', response: '' }));
+    // A real session takes minutes; holding this one open keeps the button in
+    // its running state. Released at the end so the module-level in-flight set
+    // does not leak into the next test.
+    let release: (() => void) | undefined;
+    const gate = new Promise<{ sessionId: string; response: string }>((r) => {
+      release = () => r({ sessionId: 's1', response: '' });
+    });
+    const sendPrompt = vi.fn((_o: PromptOptions) => gate);
     const call = vi.fn(async () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }));
     setForemanServices({ ai: { callBackendTool: call as never, sendPrompt } });
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
     const button = await screen.findByRole('button', { name: 'Run BA' });
     await userEvent.click(button);
     await userEvent.click(screen.getByRole('button', { name: 'BA running…' }));
-    expect(sendPrompt).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalledTimes(1));
+    release!();
+    await vi.waitFor(() => expect(isBARunning('FM-003')).toBe(false));
   });
 
   it('says BA is running, so nothing looks like it failed silently', async () => {
-    const sendPrompt = vi.fn(async (_o: PromptOptions) => ({ sessionId: 's1', response: '' }));
+    let release: (() => void) | undefined;
+    const gate = new Promise<{ sessionId: string; response: string }>((r) => {
+      release = () => r({ sessionId: 's1', response: '' });
+    });
+    const sendPrompt = vi.fn((_o: PromptOptions) => gate);
     const call = vi.fn(async () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }));
     setForemanServices({ ai: { callBackendTool: call as never, sendPrompt } });
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
     expect(screen.getByRole('button', { name: 'BA running…' })).toBeDisabled();
+    release!();
+    await vi.waitFor(() => expect(isBARunning('FM-003')).toBe(false));
   });
 
   it('surfaces a failed spawn instead of swallowing it', async () => {

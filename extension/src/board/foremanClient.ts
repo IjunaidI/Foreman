@@ -1,6 +1,6 @@
 import type { ForemanServices } from '../host';
 import type { TicketRecord } from '../store/ticketSchema';
-import type { GateVerdict } from './types';
+import type { GateVerdict, RoleId } from './types';
 
 /** Raised when the backend module is not reachable, so the board can say so plainly. */
 export class ForemanBackendUnavailable extends Error {
@@ -60,4 +60,13 @@ export async function setDesignGate(
 
 export async function recallTicket(id: string, reason: string): Promise<void> {
   await call('recall_ticket', { id, reason });
+}
+
+export async function prepareRun(id: string, role: RoleId): Promise<{ cwd: string }> {
+  const res = await call<{ cwd?: string }>('prepare_run', { id, role });
+  return { cwd: typeof res?.cwd === 'string' ? res.cwd : '' };
+}
+
+export async function finishRun(id: string, sessionId?: string): Promise<void> {
+  await call('finish_run', { id, ...(sessionId ? { session_id: sessionId } : {}) });
 }
