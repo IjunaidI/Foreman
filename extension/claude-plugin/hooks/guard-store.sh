@@ -76,8 +76,8 @@ tool="$(field tool_name)"
 # names in an MCP server prefix — see
 # docs/host-contracts/2026-09-01-ba-session-tools.md.
 case "$tool" in
-  *answer_question|*set_design_gate|*recall_ticket|*advance_stage)
-    deny "This is a human decision, not an agent's. Answering a question, setting the design gate, recalling a ticket, and advancing a stage are reserved for the person running Foreman."
+  *answer_question|*set_design_gate|*recall_ticket|*advance_stage|*prepare_run|*finish_run)
+    deny "This is a human decision, not an agent's. Answering a question, setting the design gate, recalling a ticket, and advancing a stage are reserved for the person running Foreman. Marking a run as started or finished is the board's bookkeeping, not an agent's."
     ;;
 esac
 

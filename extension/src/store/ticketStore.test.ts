@@ -5,7 +5,7 @@ import path from 'node:path';
 import {
   listTickets, readTicket, createTicket, writeRequirements,
   answerQuestion, setDesignGate, recallTicket, askQuestion,
-  writeImplNotes, writeTestReport,
+  writeImplNotes, writeTestReport, prepareRun, finishRun,
 } from './ticketStore';
 import { criterionHash } from './hash';
 import type { Assumption, Criterion } from './ticketSchema';
@@ -783,5 +783,53 @@ describe('the QA loop', () => {
     await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
     await recallTicket(root, id, 'criteria were wrong');
     expect((await readTicket(root, id)).ticket.retry.attempt).toBe(0);
+  });
+});
+
+describe('prepareRun and finishRun', () => {
+  it('records the run in flight without touching updated', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    const before = (await readTicket(root, id)).ticket.updated;
+    const { cwd } = await prepareRun(root, id, 'ba');
+    const rec = await readTicket(root, id);
+    expect(cwd).toBe(root);
+    expect(rec.ticket.run).toMatchObject({ role: 'ba' });
+    expect(rec.ticket.run?.started_at).toMatch(/^\d{4}-/);
+    expect(rec.ticket.updated).toBe(before);
+  });
+
+  it('moves the run into history on finish, with the session id, without touching updated', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    const before = (await readTicket(root, id)).ticket.updated;
+    await prepareRun(root, id, 'engineer');
+    await finishRun(root, id, 'sess-9');
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.run).toBeUndefined();
+    expect(rec.ticket.runs).toHaveLength(1);
+    expect(rec.ticket.runs?.[0]).toMatchObject({ role: 'engineer', session_id: 'sess-9' });
+    expect(rec.ticket.runs?.[0].ended_at).toMatch(/^\d{4}-/);
+    expect(rec.ticket.updated).toBe(before);
+  });
+
+  it('finishes cleanly when nothing was in flight', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await expect(finishRun(root, id)).resolves.toBeUndefined();
+    expect((await readTicket(root, id)).ticket.runs ?? []).toHaveLength(0);
+  });
+
+  it('keeps only the last twenty runs', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    for (let i = 0; i < 22; i++) {
+      await prepareRun(root, id, 'qa');
+      await finishRun(root, id, `s${i}`);
+    }
+    const runs = (await readTicket(root, id)).ticket.runs ?? [];
+    expect(runs).toHaveLength(20);
+    expect(runs[19].session_id).toBe('s21');
+  });
+
+  it('rejects a role it does not know', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await expect(prepareRun(root, id, 'tester' as never)).rejects.toThrow(/role/);
   });
 });

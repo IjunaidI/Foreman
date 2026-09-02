@@ -45,9 +45,9 @@ describe('backend module', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it('names exactly the four tools the roles plan must deny to agents', () => {
+  it('names the tools the roles plan must deny to agents', () => {
     expect([...WITHHELD_FROM_AGENTS].sort()).toEqual(
-      ['advance_stage', 'answer_question', 'recall_ticket', 'set_design_gate']
+      ['advance_stage', 'answer_question', 'finish_run', 'prepare_run', 'recall_ticket', 'set_design_gate']
     );
   });
 
@@ -114,9 +114,10 @@ describe('the registered tool set', () => {
     expect(names).toContain('write_test_report');
   });
 
-  it('still withholds exactly the four human decisions', () => {
+  it('withholds the four human decisions and the two run bookkeeping tools', () => {
     expect([...WITHHELD_FROM_AGENTS]).toEqual([
       'answer_question', 'set_design_gate', 'recall_ticket', 'advance_stage',
+      'prepare_run', 'finish_run',
     ]);
   });
 
@@ -150,6 +151,28 @@ describe('write_requirements and effort', () => {
     const rec = await mod.methods.get_ticket({ id });
     expect(rec.requirements?.effort).toBe('standard');
     expect(rec.requirements?.effort_declared).toBe('small');
+    await rm(root, { recursive: true, force: true });
+  });
+});
+
+describe('run bookkeeping tools', () => {
+  it('prepare_run answers where the role works and finish_run closes it', async () => {
+    const { root, mod } = await start();
+    const { id } = await mod.methods.create_ticket({ title: 'Fix readme', summary: '' });
+    const prepared = await mod.methods.prepare_run({ id, role: 'engineer' });
+    expect(prepared).toEqual({ cwd: root });
+    expect((await mod.methods.get_ticket({ id })).ticket.run?.role).toBe('engineer');
+    await mod.methods.finish_run({ id, session_id: 'sess-1' });
+    const rec = await mod.methods.get_ticket({ id });
+    expect(rec.ticket.run).toBeUndefined();
+    expect(rec.ticket.runs?.[0].session_id).toBe('sess-1');
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('prepare_run requires a role', async () => {
+    const { root, mod } = await start();
+    const { id } = await mod.methods.create_ticket({ title: 'x', summary: '' });
+    await expect(mod.methods.prepare_run({ id })).rejects.toThrow(/role/);
     await rm(root, { recursive: true, force: true });
   });
 });

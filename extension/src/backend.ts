@@ -14,12 +14,12 @@
 import {
   listTickets, readTicket, createTicket, writeRequirements,
   answerQuestion, setDesignGate, recallTicket, askQuestion,
-  writeImplNotes, writeTestReport,
+  writeImplNotes, writeTestReport, prepareRun, finishRun,
 } from './store/ticketStore';
 import type {
   Criterion, Question, Assumption, CriterionResult,
 } from './store/ticketSchema';
-import type { GateVerdict } from './board/types';
+import type { GateVerdict, RoleId } from './board/types';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -58,6 +58,8 @@ export const TOOL_DESCRIPTORS = [
   { name: 'set_design_gate', description: 'Record a human decision on the design gate.', inputSchema: obj({ id: str('Ticket id'), verdict: str('PASS | CONCERNS | FAIL | WAIVED'), reason: str('Required for WAIVED') }, ['id', 'verdict']) },
   { name: 'recall_ticket', description: 'Send a ticket back to BA with a reason.', inputSchema: obj({ id: str('Ticket id'), reason: str('Why it is coming back') }, ['id', 'reason']) },
   { name: 'advance_stage', description: 'Recompute a ticket stage from its gate state.', inputSchema: obj({ id: str('Ticket id') }, ['id']) },
+  { name: 'prepare_run', description: 'Record that a role is starting on a ticket and return where it works. Bookkeeping for the board, not for agents.', inputSchema: obj({ id: str('Ticket id'), role: str('ba | engineer | qa') }, ['id', 'role']) },
+  { name: 'finish_run', description: 'Record that the run in flight on a ticket has ended.', inputSchema: obj({ id: str('Ticket id'), session_id: str('The session that ran it') }, ['id']) },
 ] as const;
 
 /**
@@ -70,6 +72,8 @@ export const WITHHELD_FROM_AGENTS = [
   'set_design_gate',
   'recall_ticket',
   'advance_stage',
+  'prepare_run',
+  'finish_run',
 ] as const;
 
 export async function activate(ctx: ActivateCtx) {
@@ -195,6 +199,18 @@ export async function activate(ctx: ActivateCtx) {
         // Reconciliation happens on every requirements write; this re-runs it on demand.
         const rec = await readTicket(workspacePath, p.id);
         return { stage: rec.ticket.stage };
+      },
+
+      prepare_run: async (p: { id?: string; role?: string }) => {
+        if (!p?.id) throw new Error('id is required');
+        if (!p.role) throw new Error('role is required');
+        return await prepareRun(workspacePath, p.id, p.role as RoleId);
+      },
+
+      finish_run: async (p: { id?: string; session_id?: string }) => {
+        if (!p?.id) throw new Error('id is required');
+        await finishRun(workspacePath, p.id, p.session_id);
+        return { ok: true };
       },
     },
   };

@@ -8,9 +8,9 @@ import { verdictFromResults, worseOf } from './verdictDecision';
 import { resolveEffort, isEffort } from './effortDecision';
 import type {
   TicketFile, RequirementsFile, TicketRecord, Criterion, Question, GateRecord,
-  Completeness, Assumption, ImplNotesFile, TestReportFile, CriterionResult,
+  Completeness, Assumption, ImplNotesFile, TestReportFile, CriterionResult, RunRecord,
 } from './ticketSchema';
-import type { GateVerdict } from '../board/types';
+import type { GateVerdict, RoleId } from '../board/types';
 
 const DIR = '.foreman';
 const TICKET = 'ticket.md';
@@ -163,8 +163,14 @@ async function isImplemented(dir: string): Promise<boolean> {
   return (await implEvidence(dir)).implemented;
 }
 
-async function writeTicketFile(root: string, id: string, data: TicketFile, body: string): Promise<void> {
-  data.updated = now();
+async function writeTicketFile(
+  root: string, id: string, data: TicketFile, body: string,
+  opts: { touch?: boolean } = {}
+): Promise<void> {
+  // Bookkeeping writes (run / runs) leave `updated` alone: the autopilot's spin
+  // guard compares it with a run's `ended_at`, and a write that bumped it on
+  // finish would make every stalled ticket look freshly changed.
+  if (opts.touch !== false) data.updated = now();
   await writeAtomic(path.join(ticketDir(root, id), TICKET), serializeFrontmatter(data, body));
 }
 
@@ -465,6 +471,41 @@ export async function recallTicket(root: string, id: string, reason: string): Pr
     parsed.data.completeness = 'partial';
     await writeAtomic(reqPath, serializeFrontmatter(parsed.data, parsed.body));
   }
+}
+
+const ROLES: ReadonlySet<string> = new Set(['ba', 'engineer', 'qa']);
+const RUN_HISTORY = 20;
+
+/**
+ * Record that a role's session is starting and say where it works. In Plan 8a
+ * that is always the workspace; Plan 8b answers with the ticket's worktree for
+ * Engineer and QA. Withheld from agents: an agent that could mark itself
+ * running could also hide itself.
+ */
+export async function prepareRun(root: string, id: string, role: RoleId): Promise<{ cwd: string }> {
+  if (!ROLES.has(role)) throw new Error(`Unknown role: ${String(role)}`);
+  const dir = ticketDir(root, id);
+  const { data: ticket, body } = parseFrontmatter<TicketFile>(
+    await readFile(path.join(dir, TICKET), 'utf8')
+  );
+  ticket.run = { role, started_at: now() };
+  await writeTicketFile(root, id, ticket, body, { touch: false });
+  return { cwd: root };
+}
+
+/** Close the run in flight, keeping it in `runs` with the session that ran it. */
+export async function finishRun(root: string, id: string, sessionId?: string): Promise<void> {
+  const dir = ticketDir(root, id);
+  const { data: ticket, body } = parseFrontmatter<TicketFile>(
+    await readFile(path.join(dir, TICKET), 'utf8')
+  );
+  const run = ticket.run;
+  if (!run) return;
+  const closed: RunRecord = { ...run, ended_at: now() };
+  if (sessionId) closed.session_id = sessionId;
+  ticket.runs = [...(ticket.runs ?? []), closed].slice(-RUN_HISTORY);
+  delete ticket.run;
+  await writeTicketFile(root, id, ticket, body, { touch: false });
 }
 
 /**
