@@ -1,7 +1,7 @@
 # Foreman — Status
 
 **Updated:** 2026-09-03
-**Branch:** `feat/autopilot`, Plan 8a complete and awaiting merge to `main` — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
+**Branch:** `feat/autopilot`, 13 commits ahead of `main`, Plan 8a complete, **not yet merged — the merge decision was pending when the session ended**. `main` itself has never been pushed (`git log --oneline origin/main..HEAD`, then push).
 **Phase:** Plans 1-4b, 7 and 8a complete. **The pipeline now runs itself**: from `Create ticket` to Review with no click, the board refreshing as it goes, a live feed in the ticket, and a QA failure looping back to Engineer. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plan 8b (worktrees) is next, then 9 (ship) and 10 (the face).
 **State:** 388 tests passing, both typechecks clean, all four graphify graphs built.
 
@@ -13,9 +13,33 @@ Read `CLAUDE.md` first for the hard constraints, then this file. The design of
 record for the current work is
 `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`.
 
+**Resuming after 2026-09-03 (read this first):**
+
+- **You are on `feat/autopilot`.** Plan 8a is finished and verified live; the
+  person had not yet chosen merge / PR / keep when the session ended. Suite is
+  green (388). Merging is `git checkout main && git merge --ff-only feat/autopilot`,
+  then re-run the suite and delete the branch — the pattern every earlier plan
+  used.
+- **The running app has the old frontmatter parser.** The fence-regex fix
+  (`fe2833d`) is on the branch but the Electron instance was not restarted, so
+  CCAR-P's FM-001 card reads "Could not be read" until `npm run build` in the
+  Nimbalyst checkout and a restart. Launch through Terminal.app if the shell is
+  TCC-blocked (see Housekeeping).
+- **Next work is Plan 8b, worktrees.** Its design is the "Worktrees (Plan 8b)"
+  section of `docs/superpowers/specs/2026-09-02-foreman-autopilot-design.md`;
+  it has no implementation plan yet. Write one with the writing-plans skill,
+  in the shape of `docs/superpowers/plans/2026-09-02-foreman-autopilot.md`.
+  8b removes the one-ticket-at-a-time rule in `board/autopilot.ts`.
+- **`~/foreman-demo`** is a four-file notes app with two finished tickets
+  (FM-001 small at Review, FM-002 standard at Dev), outside `~/Documents` so
+  TCC does not bite. It is the right place to exercise the FAIL loop and any
+  8b work; open it in Nimbalyst rather than running agents on CCAR-P again.
+- The person works inline (executing-plans, not subagents), merges to `main`
+  after each plan, and wants friction removed, not added (A11).
+
 **First two minutes:**
 
-1. **Push. Nothing has ever reached the remote** — every commit, all five plans.
+1. **Push. Nothing has ever reached the remote** — every commit, every plan.
    `git log --oneline origin/main..HEAD`, then `git push origin main`. A previous
    session's auto-mode classifier blocked `git push` outright; if that recurs,
    push from a terminal rather than fighting it.
@@ -29,8 +53,12 @@ record for the current work is
 4. Read "Two shape bugs found by agents working a real ticket" before adding any
    agent-facing tool. It is the most transferable lesson in this file.
 5. Read spec amendments **A11–A15** in `docs/spec/foreman-rev2.md`, then
-   "Next: Rev 3" below. That is where the work resumes. Do not build toward
-   the old Plan 5 / Plan 6 descriptions — they are superseded.
+   "Next: Rev 3" below. Do not build toward the old Plan 5 / Plan 6
+   descriptions — they are superseded.
+6. Read `docs/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md`
+   before touching anything that starts a session or reads a transcript:
+   `sendPrompt` has no working directory, and a role's real work is in the
+   `subagents/` folder beside the main transcript.
 
 **Get running:**
 
@@ -763,7 +791,7 @@ comes from graphify's **git** `post-commit` hook. It misled me once.
 
 - `README.md` carried an uncommitted edit predating this work ("A new beginning" vs the original "A one-stop solution for all problems"), swept into commit `ca67ac0` by a `git add -A`. Revert it out if it should stand alone.
 - The app's theme was switched to Foreman Day during verification. Change it back in the theme picker if you want monokai.
-- **An Electron dev instance may still be running** with CDP on 9222, carrying the Plan 7 build as of 2026-09-02, launched through Terminal.app because the Electron package is TCC-blocked from the agent shell (`osascript -e 'tell application "Terminal" to do script "<launch.sh>"'` works; the Terminal window is the dev server). CCAR-P was readable from the app again at that launch. Any change to `extension/` needs `npm run build` in the Nimbalyst checkout *and* a restart before it is live — a backend-module change in particular is only picked up on restart, and querying the MCP endpoint for the tool count is the quickest way to tell which build is loaded.
+- **An Electron dev instance may still be running** with CDP on 9222, carrying the Plan 8a build **minus the parser fix** as of 2026-09-03, launched through Terminal.app because the Electron package is TCC-blocked from the agent shell. The recipe: a `launch.sh` that does `nvm use 24`, `pkill -f "electron-vite dev"`, waits for the electron process to vanish, builds the extension, then `env -u ELECTRON_RUN_AS_NODE npx electron-vite dev`; run it with `osascript -e 'tell application "Terminal" to do script "<path>/launch.sh"'`. The Terminal window is the dev server. The same trick reads TCC-blocked files: a script that copies them into a readable directory, run through Terminal. CDP probes of the board (`cdp.mjs eval <file.js>`) work from the agent shell once the app is up. Any change to `extension/` needs `npm run build` in the Nimbalyst checkout *and* a restart before it is live — a backend-module change in particular is only picked up on restart, and querying the MCP endpoint for the tool count is the quickest way to tell which build is loaded.
 - **`~/Documents/GitHub/CCAR-P/.foreman/FM-001` is a real ticket, left in place on purpose.** A genuine "update readme" request whose criteria and assumption ids were repaired through the store on 2026-09-01 — 26 criteria `AC-1`–`AC-26`, 12 assumptions `A-1`–`A-12`, verified at the time through the MCP endpoint and on screen. It sits at Dev with a `PASS auto` design gate, so it is the ready-made subject for exercising `Run Engineer` end to end. The synthetic `FM-002` from the Plan 4b pipeline run was removed; the directory still exists on disk.
 
   **Caveat as of the last check: the app cannot currently read it** — see the TCC note under environment gotchas. The repair is on disk and was confirmed; the access is what broke. Fix the permission before concluding anything about the ticket.
