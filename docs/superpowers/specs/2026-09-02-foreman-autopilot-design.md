@@ -1,6 +1,6 @@
 # Foreman Autopilot on Worktrees — Design (Plan 8)
 
-**Status:** drafted 2026-09-02, awaiting review
+**Status:** 8a implemented 2026-09-03 and verified live on CCAR-P (see STATUS.md); 8b not started
 **Implements:** spec amendment A13 (roles chain unattended, the board refreshes,
 a live feed, a worktree and branch per ticket, commits on the branch, the
 QA-fail loop), under A11 (the default is unattended).

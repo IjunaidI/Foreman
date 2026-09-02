@@ -1,9 +1,9 @@
 # Foreman — Status
 
-**Updated:** 2026-09-02
-**Branch:** `main`, working tree clean, Plan 7 merged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
-**Phase:** Plans 1-4b and 7 complete. The pipeline runs end to end: Intake → BA → Dev → QA → Review, every stage derived from evidence on disk, and every role now scales to an effort BA decides first. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plans 5 and 6 are folded into 8 and 9. Plan 8 (autopilot on worktrees) is next.
-**State:** 302 tests passing, both typechecks clean, all four graphify graphs built.
+**Updated:** 2026-09-03
+**Branch:** `feat/autopilot`, Plan 8a complete and awaiting merge to `main` — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
+**Phase:** Plans 1-4b, 7 and 8a complete. **The pipeline now runs itself**: from `Create ticket` to Review with no click, the board refreshing as it goes, a live feed in the ticket, and a QA failure looping back to Engineer. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plan 8b (worktrees) is next, then 9 (ship) and 10 (the face).
+**State:** 388 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
 
@@ -37,7 +37,7 @@ record for the current work is
 ```bash
 nvm use 24                       # 24 everywhere; npm 10 on Node 22 fails to install
 cd ~/Documents/GitHub/Foreman
-npm run test:run                 # 302 tests, all passing (plain `npm test` watches)
+npm run test:run                 # 388 tests, all passing (plain `npm test` watches)
 npm run typecheck                # clean
 
 # Build the extension (from inside the Nimbalyst checkout)
@@ -105,7 +105,8 @@ were caught only by looking at the running app while tests were green.
 | 5 | Session spawning, worktree per ticket | **folded into 8** |
 | 6 | The QA loop | **folded into 8 and 9** |
 | 7 | Right-sizing: BA decides effort, every role scales to it | **complete** |
-| 8 | Autopilot on worktrees: chaining, refresh, live feed, retry loop | design written, awaiting review |
+| 8a | Autopilot: chaining, refresh, live feed, retry loop | **complete** |
+| 8b | Worktrees: branch and worktree per ticket, commits, guard | not started |
 | 9 | Ship: sync with main, re-check, squash merge, push | not started |
 | 10 | The face: plain language, restructured ticket, visual pass | not started |
 
@@ -120,7 +121,8 @@ were caught only by looking at the running app while tests were green.
 - **Rev 3 direction: `docs/spec/foreman-rev2.md` amendments A11–A15**
 - Design for Plan 7: `docs/superpowers/specs/2026-09-02-foreman-right-sizing-design.md`
 - Plan 7: `docs/superpowers/plans/2026-09-02-foreman-right-sizing.md`
-- Design for Plan 8: `docs/superpowers/specs/2026-09-02-foreman-autopilot-design.md` (awaiting review; splits into 8a autopilot and 8b worktrees)
+- Design for Plan 8: `docs/superpowers/specs/2026-09-02-foreman-autopilot-design.md` (8a done; 8b is the Worktrees section)
+- Plan 8a: `docs/superpowers/plans/2026-09-02-foreman-autopilot.md`
 - **Host contract for Plan 8: `docs/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md`** — `sendPrompt` has no cwd; where the CLI transcript lives and that the real work is in `subagents/`
 - **Why QA is not on Codex: `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md`**
 - **Host contracts observed live: `docs/host-contracts/2026-09-01-ba-session-tools.md`** — read this before touching agent or tool names
@@ -314,6 +316,74 @@ on valid test work, that is the cause.
 Revisit the Codex route only if Codex is signed in **and** a Codex-side
 enforcement path appears. Neither is true today.
 
+## Verified live for Plan 8a (2026-09-03)
+
+Through the real app on CCAR-P, launched via Terminal.app with the 8a build.
+One board load; **not one click afterwards**. Two tickets sat at Dev: FM-001,
+the 26-criterion ticket from before Plan 7, and FM-002, the small one a person
+had created the day before. Times are UTC, from `runs[]` on the tickets.
+
+| Step | Started | Ended | Result |
+|---|---|---|---|
+| FM-001 Engineer | 20:50:01 | 20:57:16 | notes written 20:56:38, covering all 26 |
+| FM-001 QA | 20:57:16 | 21:06:15 | `PASS by qa`, 26 results, stage Review |
+| FM-002 Engineer | 21:06:15 | 21:11:14 | notes written 21:10:44 |
+| FM-002 QA | 21:11:14 | 21:18:37 | `CONCERNS by qa`, 3 results, stage Review |
+
+Every hand-off is in the same second as the previous session's close — the
+gap between one `finish_run` and the next `prepare_run` was 10 to 25 ms. Both
+runs on each ticket closed with their session ids. FM-002 waited for FM-001
+because of the one-ticket-at-a-time rule, then started the moment it could.
+CONCERNS reached Review as the loop table says; `attempt` stayed 0 on both.
+
+The card read `Engineer working · 39s` with a breathing indigo rail; the modal
+read `Engineer running…` (disabled) with an `Activity` section of relative
+times and sentences, main session and subagent merged in order: *Reading the
+ticket · Handing to Engineer · List repo root and read README · The README
+already has uncommitted modifications…*. Screenshot in the session scratchpad
+as `modal-8a.png`.
+
+### Found live, fixed in the same branch
+
+- **A passed ticket rendered as unreadable.** `test-report.md` was written
+  fine and read back as `Could not be read.` The frontmatter fence regex
+  accepted `---` *anywhere*, and QA's evidence quoted a diff stat —
+  `+++---, 187 insertions` — so the block ended mid-string 4,000 characters
+  early. The closing fence is now a whole line, with a regression test; the
+  real file parses to 26 results. **The running app still carries the old
+  parser** until it is rebuilt and restarted, so FM-001's card on CCAR-P reads
+  as malformed until then.
+- **Raw tool names reached the feed.** `ToolSearch` and
+  `mcp__nimbalyst__update_session_meta`, against A14. Plumbing is hidden and
+  another server's MCP tool is read as words.
+- **Two tickets at Dev would have meant two Engineers editing the same
+  README.** The spec had no rule for it because 8b's worktrees make it moot;
+  8a needed one. `tick` now starts at most one Engineer or QA per workspace.
+
+### Not exercised live
+
+- **The FAIL loop.** Both QA runs passed or raised concerns, and forcing a
+  failure meant seeding a broken test into a person's real repository. The
+  loop is covered by the store and stage tests (attempt counting, notes newer
+  than the verdict, exhaustion) and by the tick tests; the re-run prompt is
+  asserted. Exercise it on `~/foreman-demo` when the app is pointed there.
+- **A stall.** No session left without evidence.
+
+### Worth knowing
+
+- **The panel unmounted at 02:18 local** — someone navigated away — and the
+  probe saw an empty page. The QA session in flight finished anyway (the host
+  owns it) and `finish_run` still landed, because the runner's promise lives
+  in the renderer, not the panel. Had a next role been due, it would have
+  waited for the next mount. That is the recorded 8a limit, seen for real.
+- **QA put FM-001's test file in Nimbalyst's attachments directory**, not the
+  repo, and FM-002's in a new `scripts/__tests__/`. CCAR-P has no tests
+  directory; the rubric says "where this project keeps its tests" and the
+  agent had to guess. Not wrong, but a person will find one and not the other.
+- **README.md in CCAR-P now carries 221 insertions from two Engineer runs**,
+  uncommitted, and `scripts/__tests__/` is untracked. Exactly what those
+  tickets were left there to do; nothing ships until Plan 9.
+
 ## Verified live for Plan 7 (2026-09-02)
 
 Run **headless**, not through Electron: the Nimbalyst checkout was
@@ -408,8 +478,8 @@ the board and was unworkable underneath.
 
 ## Next: Rev 3
 
-**Plan 7 is complete and verified live. Plan 8 is next.** The direction is
-amendments A11–A15; the order is 7 → 8 → 9 → 10.
+**Plans 7 and 8a are complete and verified live. Plan 8b is next.** The
+direction is amendments A11–A15; the order is 7 → 8a → 8b → 9 → 10.
 
 Why the redirect, in one paragraph: a real "update readme" ticket produced 26
 criteria and 12 assumptions, nothing moved between stages without a click in
@@ -419,9 +489,13 @@ non-technical person, so every one of those is a defect, not a tuning question.
 
 - **Plan 7 — Right-sizing.** Done. BA records `effort`; the store raises it to
   fit and never lowers it; every rubric scales. See "Verified live for Plan 7".
-- **Plan 8 — Autopilot on worktrees.** Worktree and branch per ticket, roles
-  chain, the board polls while anything runs, a `get_run_log` tool tails the CLI
-  transcript for a live feed, commits on the branch, the QA-fail retry loop.
+- **Plan 8a — Autopilot.** Done. Roles chain, the board polls while anything
+  runs, `get_run_log` tails the CLI transcript for a live feed, a QA failure
+  loops back to Engineer. See "Verified live for Plan 8a".
+- **Plan 8b — Worktrees.** Branch and worktree per ticket beside the workspace,
+  the store commits on every role write, the guard confines Engineer and QA to
+  the worktree path. Removes the one-ticket-at-a-time rule 8a needed. Design is
+  the "Worktrees (Plan 8b)" section of the Plan 8 spec; needs its own plan.
 - **Plan 9 — Ship.** Sync against main, conflict resolution by Engineer, fast
   re-check by recorded command with full QA as fallback, squash merge, push,
   re-sync of other Ready tickets, the auto-ship toggle, no-git and no-remote.
@@ -552,13 +626,13 @@ Nothing checks at runtime.
 - **Node 24 everywhere** (`nvm use 24`). npm 10.9.3 on Node 22 fails Foreman's install with an arborist crash.
 - **The panel never owns host chrome** — title bar, gutter, project rail, window frame stay Nimbalyst's. Foreman states its own name via an in-canvas masthead.
 - **Typography cannot reach host chrome.** The theme system carries 20 colors only. Serif is panel-scoped; the chrome stays system-sans. Accepted as a deliberate chrome-vs-canvas split.
-- **The board does not watch the filesystem.** It loads on mount and on `reload()`; the modal reloads after every write it makes. See "Still to do" — with agents now writing during a session this has gone from a papercut to the next thing worth fixing.
+- **The board polls rather than watching the filesystem.** Every 3 s while anything is in flight, 15 s otherwise, and on window focus; the modal polls its ticket while a session is on it. No watcher, by design: the store is the projection and the poll is cheap.
 
 ## Still to do, carried over
 
 - **The host patch for launching into Foreman is NOT done.** Design is settled and the change is one line — the predicate at `App.tsx:921` currently reads `getPanelById(panelId)?.placement === 'sidebar'`; allowing `'fullscreen'` is the whole edit. It needs a `host-patches/` directory with the diff and a `CHANGELOG.md` for reapplication after upstream updates. Independent of every plan; can land any time.
 - **Nothing is pushed, ever.** Plans 1-4b are all merged into local `main`; not one commit has reached the remote. This is the single most important thing to do first — every plan's work exists on one machine only. A previous session's auto-mode classifier blocked `git push` outright, twice; push from a terminal rather than fighting it.
-- **The board still does not watch the filesystem**, and agents now write during a session. Engineer and QA both change `.foreman/` from outside the panel, so the board is stale until something reloads it. **Plan 8 fixes this** (poll while anything is in flight); do not fix it separately.
+- **The chain runs only while the Foreman panel is mounted.** A session in flight finishes regardless, but the next role waits for the next mount. Accepted in the Plan 8 spec; a backend-side runner would need the backend module to reach `sendPrompt`, which it cannot.
 
 ## Environment gotchas found the hard way
 
