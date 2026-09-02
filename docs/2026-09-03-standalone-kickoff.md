@@ -195,7 +195,8 @@ writing the store side.
 
 ## Mode for the session that reads this
 
-Start in **normal mode**, not plan mode. S1 is a spike that must run, and plan
-mode cannot run it. Write S2's plan as a doc in the repo (the existing
-convention) rather than in plan mode, so the plan survives the session and the
-merge. Then execute it inline.
+Start in **normal mode**. S1 is a spike that must run, and plan mode is
+read-only. After S1 passes, plan mode is fine for writing S2: it saves its
+document under `~/.claude/plans/`, so copy the result into the repo's plans
+directory and commit it before executing, so the plan survives the session
+and the merge. Then execute it inline.
