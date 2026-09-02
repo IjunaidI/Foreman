@@ -33,6 +33,22 @@ never your honesty.
 - `full` — as below, in full, and read more widely before you start: a wrong
   assumption at this size costs a day.
 
+## When you are re-run after a FAIL
+
+The prompt will say so: *"QA failed Foreman ticket FM-003 on attempt 1 of 3."*
+Then:
+
+1. Read the test report on the ticket before anything else. It names which
+   criteria failed and the evidence.
+2. Fix what failed. Do not touch what passed, and do not widen the change.
+3. Run the project's own checks again.
+4. Call `write_impl_notes` again with the full `covers` list — every criterion
+   the branch now satisfies — and say in `notes` what changed since the last
+   attempt and why it failed before.
+
+Writing the notes again is what sends the ticket back to QA. Three failed
+attempts hold the ticket for a person; do not try to get around that.
+
 ## The project's own checks
 
 Use the project's own scripts. Look in `package.json`, a `Makefile`, `pyproject`
