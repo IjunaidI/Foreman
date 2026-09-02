@@ -30,6 +30,21 @@ describe('parseFrontmatter', () => {
     expect(body).toBe('hi\n');
   });
 
+  // Found live: QA's evidence quoted a diff stat, `+++---, 187 insertions`,
+  // and the old fence regex took that `---` as the end of the frontmatter.
+  it('does not end the block at a --- inside a value', () => {
+    const doc = '---\nresults:\n  - id: AC-9\n    evidence: "git diff --stat shows README.md | 252\n      +++---, 187 insertions"\n  - id: AC-10\n    evidence: |-\n      a rule\n      ---\n      after it\n---\nbody\n';
+    const { data, body } = parseFrontmatter<{ results: Array<{ id: string; evidence: string }> }>(doc);
+    expect(data.results).toHaveLength(2);
+    expect(data.results[0].evidence).toContain('+++---, 187 insertions');
+    expect(data.results[1].evidence).toBe('a rule\n---\nafter it');
+    expect(body).toBe('body\n');
+  });
+
+  it('accepts a closing fence at the very end of the file', () => {
+    expect(parseFrontmatter('---\na: 1\n---').data).toEqual({ a: 1 });
+  });
+
   it('throws when there is no frontmatter block', () => {
     expect(() => parseFrontmatter('just a body')).toThrow(FrontmatterError);
   });

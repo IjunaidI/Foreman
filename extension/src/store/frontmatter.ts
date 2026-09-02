@@ -13,7 +13,11 @@ export class FrontmatterError extends Error {
   }
 }
 
-const FENCE = /^---\r?\n([\s\S]*?)\r?\n?---\r?\n?/;
+// The closing fence is a whole line. The earlier form accepted `---` anywhere,
+// so QA evidence quoting a diff stat (`+++---, 187 insertions`) ended the
+// frontmatter mid-string and a passed ticket rendered as unreadable — found on
+// the first unattended run, 2026-09-03.
+const FENCE = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 export function parseFrontmatter<T = Record<string, unknown>>(src: string): Parsed<T> {
   const match = FENCE.exec(src);
@@ -21,7 +25,7 @@ export function parseFrontmatter<T = Record<string, unknown>>(src: string): Pars
 
   let data: unknown;
   try {
-    data = parse(match[1]) ?? {};
+    data = parse(match[1] ?? '') ?? {};
   } catch (err) {
     throw new FrontmatterError(`Invalid YAML: ${(err as Error).message}`);
   }
