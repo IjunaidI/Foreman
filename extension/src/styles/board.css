@@ -232,6 +232,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.foreman-masthead__auto[aria-pressed='true'] {
+  color: var(--nim-primary);
+  border-color: var(--nim-primary);
+}
+
 .foreman-banner {
   display: flex;
   align-items: center;

@@ -1,11 +1,15 @@
 import { BoardPanel } from './board/BoardPanel';
 import { useTickets } from './board/useTickets';
+import { useAutopilot } from './board/useAutopilot';
 import { setForemanServices } from './board/foremanClient';
 import type { ForemanPanelProps, ExtensionContextLike } from './host';
 
 function ForemanBoard({ host }: ForemanPanelProps) {
   const { tickets, error, reload } = useTickets(host);
-  return <BoardPanel host={host} tickets={tickets} error={error} onRetry={reload} />;
+  const { auto, setAuto } = useAutopilot(host, tickets, reload);
+  return (
+    <BoardPanel host={host} tickets={tickets} error={error} onRetry={reload} auto={auto} onToggleAuto={setAuto} />
+  );
 }
 
 export async function activate(context: ExtensionContextLike) {
