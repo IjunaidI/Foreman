@@ -105,7 +105,7 @@ were caught only by looking at the running app while tests were green.
 | 5 | Session spawning, worktree per ticket | **folded into 8** |
 | 6 | The QA loop | **folded into 8 and 9** |
 | 7 | Right-sizing: BA decides effort, every role scales to it | **complete** |
-| 8 | Autopilot on worktrees: chaining, refresh, live feed, retry loop | not started |
+| 8 | Autopilot on worktrees: chaining, refresh, live feed, retry loop | design written, awaiting review |
 | 9 | Ship: sync with main, re-check, squash merge, push | not started |
 | 10 | The face: plain language, restructured ticket, visual pass | not started |
 
@@ -120,6 +120,8 @@ were caught only by looking at the running app while tests were green.
 - **Rev 3 direction: `docs/spec/foreman-rev2.md` amendments A11–A15**
 - Design for Plan 7: `docs/superpowers/specs/2026-09-02-foreman-right-sizing-design.md`
 - Plan 7: `docs/superpowers/plans/2026-09-02-foreman-right-sizing.md`
+- Design for Plan 8: `docs/superpowers/specs/2026-09-02-foreman-autopilot-design.md` (awaiting review; splits into 8a autopilot and 8b worktrees)
+- **Host contract for Plan 8: `docs/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md`** — `sendPrompt` has no cwd; where the CLI transcript lives and that the real work is in `subagents/`
 - **Why QA is not on Codex: `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md`**
 - **Host contracts observed live: `docs/host-contracts/2026-09-01-ba-session-tools.md`** — read this before touching agent or tool names
 
