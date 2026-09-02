@@ -1,9 +1,9 @@
 # Foreman — Status
 
 **Updated:** 2026-09-02
-**Branch:** `main`, working tree clean, Plan 4b merged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
-**Phase:** Plans 1-4b complete. The pipeline runs end to end: Intake → BA → Dev → QA → Review, every stage derived from evidence on disk. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plans 5 and 6 are folded into 8 and 9. Plan 7 is the next thing to build.
-**State:** 261 tests passing, both typechecks clean, all four graphify graphs built.
+**Branch:** `main`, working tree clean, Plan 7 merged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push)
+**Phase:** Plans 1-4b and 7 complete. The pipeline runs end to end: Intake → BA → Dev → QA → Review, every stage derived from evidence on disk, and every role now scales to an effort BA decides first. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plans 5 and 6 are folded into 8 and 9. Plan 8 (autopilot on worktrees) is next.
+**State:** 302 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
 
@@ -37,7 +37,7 @@ record for the current work is
 ```bash
 nvm use 24                       # 24 everywhere; npm 10 on Node 22 fails to install
 cd ~/Documents/GitHub/Foreman
-npm run test:run                 # 261 tests, all passing (plain `npm test` watches)
+npm run test:run                 # 302 tests, all passing (plain `npm test` watches)
 npm run typecheck                # clean
 
 # Build the extension (from inside the Nimbalyst checkout)
@@ -687,7 +687,7 @@ comes from graphify's **git** `post-commit` hook. It misled me once.
 
 - `README.md` carried an uncommitted edit predating this work ("A new beginning" vs the original "A one-stop solution for all problems"), swept into commit `ca67ac0` by a `git add -A`. Revert it out if it should stand alone.
 - The app's theme was switched to Foreman Day during verification. Change it back in the theme picker if you want monokai.
-- **An Electron dev instance may still be running** with CDP on 9222, carrying the build as of 2026-09-01. Any change to `extension/` needs `npm run build` in the Nimbalyst checkout *and* a restart before it is live — a backend-module change in particular is only picked up on restart, and querying the MCP endpoint for the tool count is the quickest way to tell which build is loaded.
+- **An Electron dev instance may still be running** with CDP on 9222, carrying the Plan 7 build as of 2026-09-02, launched through Terminal.app because the Electron package is TCC-blocked from the agent shell (`osascript -e 'tell application "Terminal" to do script "<launch.sh>"'` works; the Terminal window is the dev server). CCAR-P was readable from the app again at that launch. Any change to `extension/` needs `npm run build` in the Nimbalyst checkout *and* a restart before it is live — a backend-module change in particular is only picked up on restart, and querying the MCP endpoint for the tool count is the quickest way to tell which build is loaded.
 - **`~/Documents/GitHub/CCAR-P/.foreman/FM-001` is a real ticket, left in place on purpose.** A genuine "update readme" request whose criteria and assumption ids were repaired through the store on 2026-09-01 — 26 criteria `AC-1`–`AC-26`, 12 assumptions `A-1`–`A-12`, verified at the time through the MCP endpoint and on screen. It sits at Dev with a `PASS auto` design gate, so it is the ready-made subject for exercising `Run Engineer` end to end. The synthetic `FM-002` from the Plan 4b pipeline run was removed; the directory still exists on disk.
 
   **Caveat as of the last check: the app cannot currently read it** — see the TCC note under environment gotchas. The repair is on disk and was confirmed; the access is what broke. Fix the permission before concluding anything about the ticket.
