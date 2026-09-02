@@ -326,3 +326,25 @@ describe('TicketModal — the back half of the pipeline', () => {
     expect(screen.queryByRole('button', { name: 'Waive…' })).toBeNull();
   });
 });
+
+describe('the activity section', () => {
+  it('shows what the agent is doing while a run is on the ticket', async () => {
+    const live = past('dev', { ticket: { ...past('dev').ticket, run: { role: 'engineer', started_at: new Date().toISOString() } } });
+    backend({
+      get_ticket: () => live,
+      get_run_log: () => ({ role: 'engineer', running: true, events: [
+        { at: new Date().toISOString(), kind: 'tool', summary: 'Editing README.md' },
+      ] }),
+    });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByTestId('activity')).toHaveTextContent('Editing README.md');
+    expect(screen.getByRole('button', { name: 'Engineer running…' })).toBeDisabled();
+  });
+
+  it('shows no activity section on a ticket nothing has run on', async () => {
+    backend({ get_ticket: () => rec() });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await screen.findByRole('heading', { name: 'Retry bounded QA loop' });
+    expect(screen.queryByTestId('activity')).toBeNull();
+  });
+});

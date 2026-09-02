@@ -1,8 +1,12 @@
 import { ChipTag } from './Chip';
 import { GateStamp } from './GateStamp';
 import { effectiveStatus } from '../store/hash';
+import { inFlight, stalled } from './transitions';
+import { ago } from './ActivityFeed';
 import type { TicketRecord } from '../store/ticketSchema';
 import type { Chip } from './types';
+
+const ROLE_WORD = { ba: 'BA', engineer: 'Engineer', qa: 'QA' } as const;
 
 /** Derive the card's chips from what the files actually contain. */
 function chipsFor(record: TicketRecord): Chip[] {
@@ -40,6 +44,9 @@ export function TicketCard({
   const gate = ticket.gates?.verdict ?? ticket.gates?.design;
   const unverified =
     record.requirements?.criteria?.some((c) => effectiveStatus(c) === 'not_verified') ?? false;
+  const running = inFlight(record);
+  const stalledRun = !running && stalled(record);
+  const lastRole = record.ticket.run?.role ?? record.ticket.runs?.[record.ticket.runs.length - 1]?.role;
 
   return (
     <article
@@ -48,6 +55,8 @@ export function TicketCard({
       data-exhausted={exhausted ? 'true' : 'false'}
       data-gate-by={gate?.by ?? 'none'}
       data-malformed={malformed ? 'true' : 'false'}
+      data-running={running ? 'true' : 'false'}
+      data-stalled={stalledRun ? 'true' : 'false'}
       tabIndex={0}
       role="button"
       onClick={() => onOpen(ticket.id)}
@@ -72,6 +81,14 @@ export function TicketCard({
       ) : (
         <>
           <h4 className="foreman-ticket__title">{ticket.title}</h4>
+          {running && ticket.run ? (
+            <p className="foreman-ticket__running">
+              {ROLE_WORD[ticket.run.role]} working · {ago(ticket.run.started_at)}
+            </p>
+          ) : null}
+          {stalledRun && lastRole ? (
+            <p className="foreman-ticket__stalled">{ROLE_WORD[lastRole]} stopped without a result</p>
+          ) : null}
           <footer className="foreman-ticket__chips">
             {chipsFor(record).map((c, i) => (
               <ChipTag key={`${c.kind}-${i}`} chip={c} />

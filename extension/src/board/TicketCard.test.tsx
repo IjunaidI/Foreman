@@ -125,3 +125,34 @@ describe('the chips for the back half of the pipeline', () => {
     expect(screen.queryByText('TESTS')).toBeNull();
   });
 });
+
+describe('a card with a session on it', () => {
+  it('says which role is working and for how long', () => {
+    const started = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+    const r = rec({ run: { role: 'engineer', started_at: started } });
+    render(<TicketCard record={r} onOpen={() => {}} />);
+    const card = screen.getByTestId('ticket-FM-001');
+    expect(card).toHaveAttribute('data-running', 'true');
+    expect(card).toHaveTextContent('Engineer working · 2m');
+  });
+
+  it('says when a role stopped without leaving a result', () => {
+    const r = rec({
+      stage: 'dev',
+      updated: '2026-09-02T09:00:00.000Z',
+      gates: { design: { verdict: 'PASS', at: '', by: 'auto' } },
+      runs: [{ role: 'engineer', started_at: '2026-09-02T09:10:00.000Z', ended_at: '2026-09-02T09:20:00.000Z' }],
+    }, { requirements: { completeness: 'complete', criteria: [], questions: [], assumptions: [] } });
+    render(<TicketCard record={r} onOpen={() => {}} />);
+    const card = screen.getByTestId('ticket-FM-001');
+    expect(card).toHaveAttribute('data-stalled', 'true');
+    expect(card).toHaveTextContent('Engineer stopped without a result');
+  });
+
+  it('shows neither line on a quiet ticket', () => {
+    render(<TicketCard record={rec()} onOpen={() => {}} />);
+    const card = screen.getByTestId('ticket-FM-001');
+    expect(card).toHaveAttribute('data-running', 'false');
+    expect(card).toHaveAttribute('data-stalled', 'false');
+  });
+});

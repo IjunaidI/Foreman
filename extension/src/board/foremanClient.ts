@@ -1,5 +1,6 @@
 import type { ForemanServices } from '../host';
 import type { TicketRecord } from '../store/ticketSchema';
+import type { RunEvent } from '../store/runLog';
 import type { GateVerdict, RoleId } from './types';
 
 /** Raised when the backend module is not reachable, so the board can say so plainly. */
@@ -69,4 +70,19 @@ export async function prepareRun(id: string, role: RoleId): Promise<{ cwd: strin
 
 export async function finishRun(id: string, sessionId?: string): Promise<void> {
   await call('finish_run', { id, ...(sessionId ? { session_id: sessionId } : {}) });
+}
+
+export interface RunLog {
+  role: RoleId | null;
+  running: boolean;
+  events: RunEvent[];
+}
+
+export async function getRunLog(id: string): Promise<RunLog> {
+  const res = await call<Partial<RunLog>>('get_run_log', { id });
+  return {
+    role: res?.role ?? null,
+    running: Boolean(res?.running),
+    events: Array.isArray(res?.events) ? res!.events! : [],
+  };
 }

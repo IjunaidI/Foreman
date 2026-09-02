@@ -10,7 +10,10 @@ import { GateActions } from './GateActions';
 import { useTicketDetail } from './useTicketDetail';
 import { startRole, type RoleId } from './agentSession';
 import { STAGES } from './stages';
-import { manualRun } from './transitions';
+import { manualRun, inFlight } from './transitions';
+import { roleRunningFor } from './agentSession';
+import { ActivityFeed } from './ActivityFeed';
+import { useRunLog } from './useRunLog';
 import type { StageId } from './types';
 
 const TITLE_ID = 'foreman-modal-title';
@@ -54,6 +57,12 @@ export function TicketModal({
   // button has to say so — otherwise a second click looks like the obvious move.
   const [running, setRunning] = useState<RoleId | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
+  // Running is what the store or this panel says, not what a button remembers:
+  // the autopilot starts sessions the modal never clicked. The click state is
+  // kept only as an echo so the button answers before prepare_run lands.
+  const liveFlag = record ? inFlight(record) || roleRunningFor(record.ticket.id) !== null : false;
+  const wantedFlag = record ? Boolean(record.ticket.run) || (record.ticket.runs?.length ?? 0) > 0 : false;
+  const runLog = useRunLog(id, liveFlag, wantedFlag);
 
   if (loading || (!record && !error)) {
     return (
@@ -96,6 +105,7 @@ export function TicketModal({
   // keep in step with the store. Re-running BA is also the other half of the
   // recall loop: `Send back to BA` returns the ticket, and this picks it up.
   const nextRole = manualRun(record);
+  const live = liveFlag || (running !== null && running === nextRole);
 
   return (
     <ForemanDialog labelledBy={TITLE_ID} testId="ticket-modal" onClose={onClose}>
@@ -126,7 +136,7 @@ export function TicketModal({
           <button
             type="button"
             className="foreman-button"
-            disabled={running !== null}
+            disabled={live}
             onClick={() => {
               setRunError(null);
               const started = startRole(nextRole, ticket.id, (message) => {
@@ -140,7 +150,7 @@ export function TicketModal({
               if (started) setRunning(nextRole);
             }}
           >
-            {running === nextRole
+            {live
               ? `${ROLE_LABEL[nextRole]} running…`
               : `Run ${ROLE_LABEL[nextRole]}`}
           </button>
@@ -159,6 +169,7 @@ export function TicketModal({
           </p>
         ) : (
           <>
+            {runLog ? <ActivityFeed log={runLog} /> : null}
             {blockedReason ? (
               <p className="foreman-modal__blocked" role="status">{blockedReason}</p>
             ) : null}

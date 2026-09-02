@@ -721,3 +721,43 @@
   font-size: var(--fm-size-chip);
   color: var(--nim-text-muted);
 }
+
+/* A session is on this ticket: the rail breathes. Reduced motion stills it
+   (the rule at the top of this file), leaving the indigo rail as the signal. */
+.foreman-ticket[data-running='true'] {
+  border-left-color: var(--nim-primary);
+  animation: foreman-breathe 2.4s ease-in-out infinite;
+}
+@keyframes foreman-breathe {
+  0%, 100% { border-left-color: var(--nim-primary); }
+  50% { border-left-color: color-mix(in srgb, var(--nim-primary) 35%, var(--nim-bg-secondary)); }
+}
+.foreman-ticket__running {
+  margin: 0;
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-primary);
+}
+.foreman-ticket[data-stalled='true'] { border-left-color: var(--nim-warning); }
+.foreman-ticket__stalled {
+  margin: 0;
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-warning);
+}
+
+.foreman-activity__list { gap: var(--fm-gap-hair); }
+.foreman-activity__row {
+  display: flex;
+  gap: var(--fm-gap-tight);
+  align-items: baseline;
+  font-size: 0.8125rem;
+}
+.foreman-activity__time {
+  flex: 0 0 3ch;
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-text-faint);
+  text-align: right;
+}
+.foreman-activity__row[data-kind='text'] .foreman-activity__text { color: var(--nim-text-muted); font-style: italic; }
