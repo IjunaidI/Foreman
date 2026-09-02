@@ -1,4 +1,4 @@
-import { nextRun } from './transitions';
+import { nextRun, inFlight } from './transitions';
 import type { RoleId } from './types';
 import type { RunOptions } from './agentSession';
 import type { TicketRecord } from '../store/ticketSchema';
@@ -20,18 +20,24 @@ export interface Started {
   role: RoleId;
 }
 
+/** Roles that write to the workspace. Until Plan 8b gives each ticket a worktree, only one of these runs at a time. */
+const BUILDING: ReadonlySet<RoleId> = new Set<RoleId>(['engineer', 'qa']);
+
 export function tick(
   records: TicketRecord[],
   start: (role: RoleId, id: string, opts: RunOptions) => boolean,
   nowMs: number = Date.now()
 ): Started[] {
   const started: Started[] = [];
+  let building = records.some((r) => inFlight(r, nowMs) && r.ticket.run !== undefined && BUILDING.has(r.ticket.run.role));
   for (const record of records) {
     const role = nextRun(record, nowMs);
     if (!role) continue;
+    if (BUILDING.has(role) && building) continue;
     const retry = record.ticket.retry ?? { attempt: 0, limit: 3 };
     if (start(role, record.ticket.id, { attempt: retry.attempt, limit: retry.limit })) {
       started.push({ id: record.ticket.id, role });
+      if (BUILDING.has(role)) building = true;
     }
   }
   return started;

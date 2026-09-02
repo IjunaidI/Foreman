@@ -72,6 +72,12 @@ it looks like a correctly-held gate.
 per workspace in host storage under `foreman.autopilot`. Off means the runner
 never starts anything; the manual buttons stay. A11 says the default is on.
 
+**One ticket builds at a time until 8b.** Every role works in the workspace
+until worktrees land, so two Engineers at once would edit the same files.
+`tick` starts at most one Engineer or QA per workspace; BA is read-only and is
+not held back. Found on the first live run, where CCAR-P had two tickets at
+Dev. 8b removes the rule.
+
 **It lives in the panel.** The backend module cannot call `sendPrompt`, so the
 chain runs while the Foreman panel is mounted. If the person navigates away
 mid-run, the session in flight finishes (the host owns it) and the next role

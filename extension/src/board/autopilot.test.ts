@@ -21,9 +21,25 @@ const NOW = Date.parse('2026-09-02T12:00:00.000Z');
 describe('tick', () => {
   it('starts the next role on every eligible ticket, once each', () => {
     const start = vi.fn(() => true);
-    const started = tick([record('FM-001'), record('FM-002', { stage: 'qa' })], start, NOW);
-    expect(started).toEqual([{ id: 'FM-001', role: 'engineer' }, { id: 'FM-002', role: 'qa' }]);
+    const intake = (id: string) => record(id, { stage: 'intake', gates: {} }, { requirements: null });
+    const started = tick([intake('FM-001'), intake('FM-002')], start, NOW);
+    expect(started).toEqual([{ id: 'FM-001', role: 'ba' }, { id: 'FM-002', role: 'ba' }]);
     expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  // Until worktrees (Plan 8b) every role works in the workspace, so two
+  // Engineers at once would edit the same files. One ticket builds at a time;
+  // BA is read-only and is not held back.
+  it('lets only one ticket be in Building or Checking at a time', () => {
+    const start = vi.fn(() => true);
+    const started = tick([record('FM-001'), record('FM-002', { stage: 'qa' }), record('FM-003', { stage: 'intake', gates: {} }, { requirements: null })], start, NOW);
+    expect(started).toEqual([{ id: 'FM-001', role: 'engineer' }, { id: 'FM-003', role: 'ba' }]);
+  });
+
+  it('starts no Engineer or QA while another ticket is already building', () => {
+    const start = vi.fn(() => true);
+    const building = record('FM-001', { run: { role: 'qa', started_at: '2026-09-02T11:59:00.000Z' } });
+    expect(tick([building, record('FM-002')], start, NOW)).toEqual([]);
   });
 
   it('passes the retry count so a re-run names the failure', () => {
