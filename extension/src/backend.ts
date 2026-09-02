@@ -11,6 +11,9 @@
  * too. The tools in WITHHELD_FROM_AGENTS are withheld by the role subagents'
  * tool allowlists and a PreToolUse hook, not by hiding them here.
  */
+import os from 'node:os';
+import path from 'node:path';
+import { readRunLog } from './store/runLog';
 import {
   listTickets, readTicket, createTicket, writeRequirements,
   answerQuestion, setDesignGate, recallTicket, askQuestion,
@@ -60,6 +63,7 @@ export const TOOL_DESCRIPTORS = [
   { name: 'advance_stage', description: 'Recompute a ticket stage from its gate state.', inputSchema: obj({ id: str('Ticket id') }, ['id']) },
   { name: 'prepare_run', description: 'Record that a role is starting on a ticket and return where it works. Bookkeeping for the board, not for agents.', inputSchema: obj({ id: str('Ticket id'), role: str('ba | engineer | qa') }, ['id', 'role']) },
   { name: 'finish_run', description: 'Record that the run in flight on a ticket has ended.', inputSchema: obj({ id: str('Ticket id'), session_id: str('The session that ran it') }, ['id']) },
+  { name: 'get_run_log', description: 'What the agent on a ticket is doing, read from its session transcript. For the board.', inputSchema: obj({ id: str('Ticket id') }, ['id']) },
 ] as const;
 
 /**
@@ -211,6 +215,23 @@ export async function activate(ctx: ActivateCtx) {
         if (!p?.id) throw new Error('id is required');
         await finishRun(workspacePath, p.id, p.session_id);
         return { ok: true };
+      },
+
+      get_run_log: async (p: { id?: string }) => {
+        if (!p?.id) throw new Error('id is required');
+        const rec = await readTicket(workspacePath, p.id);
+        const runs = rec.ticket.runs ?? [];
+        const current = rec.ticket.run ?? runs[runs.length - 1];
+        if (!current) return { role: null, running: false, events: [] };
+        const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+        const events = await readRunLog({
+          configDir,
+          workspacePath,
+          ticketId: p.id,
+          role: current.role,
+          sessionId: rec.ticket.run ? undefined : current.session_id,
+        });
+        return { role: current.role, running: Boolean(rec.ticket.run), events };
       },
     },
   };

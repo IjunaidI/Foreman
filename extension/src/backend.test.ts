@@ -176,3 +176,14 @@ describe('run bookkeeping tools', () => {
     await rm(root, { recursive: true, force: true });
   });
 });
+
+describe('get_run_log', () => {
+  it('is registered, reports no run and no events for a fresh ticket, and is not withheld', async () => {
+    const { root, mod } = await start();
+    const { id } = await mod.methods.create_ticket({ title: 'x', summary: '' });
+    const log = await mod.methods.get_run_log({ id });
+    expect(log).toEqual({ role: null, running: false, events: [] });
+    expect(WITHHELD_FROM_AGENTS).not.toContain('get_run_log');
+    await rm(root, { recursive: true, force: true });
+  });
+});
