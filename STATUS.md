@@ -1,7 +1,7 @@
 # Foreman — Status
 
 **Updated:** 2026-09-03
-**Branch:** `feat/autopilot`, 13 commits ahead of `main`, Plan 8a complete, **not yet merged — the merge decision was pending when the session ended**. `main` itself has never been pushed (`git log --oneline origin/main..HEAD`, then push).
+**Branch:** `main`, working tree clean, Plan 8a merged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push).
 **Phase:** Plans 1-4b, 7 and 8a complete. **The pipeline now runs itself**: from `Create ticket` to Review with no click, the board refreshing as it goes, a live feed in the ticket, and a QA failure looping back to Engineer. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plan 8b (worktrees) is next, then 9 (ship) and 10 (the face).
 **State:** 388 tests passing, both typechecks clean, all four graphify graphs built.
 
@@ -15,11 +15,8 @@ record for the current work is
 
 **Resuming after 2026-09-03 (read this first):**
 
-- **You are on `feat/autopilot`.** Plan 8a is finished and verified live; the
-  person had not yet chosen merge / PR / keep when the session ended. Suite is
-  green (388). Merging is `git checkout main && git merge --ff-only feat/autopilot`,
-  then re-run the suite and delete the branch — the pattern every earlier plan
-  used.
+- **Plan 8a is merged into `main`** (fast-forward, suite green at 388, branch
+  deleted). Start the next plan on a fresh `feat/*` branch from `main`.
 - **The running app has the old frontmatter parser.** The fence-regex fix
   (`fe2833d`) is on the branch but the Electron instance was not restarted, so
   CCAR-P's FM-001 card reads "Could not be read" until `npm run build` in the
