@@ -1,7 +1,7 @@
 # Foreman — Status
 
 **Updated:** 2026-09-04
-**Branch:** `feat/standalone-shell` (S2), to be merged to `main` — **nothing has ever been pushed**; `git push` is blocked by the auto-mode classifier in every session so far, so push from a terminal.
+**Branch:** `main`, S2 merged, working tree clean — **nothing has ever been pushed**; `git push` is blocked by the auto-mode classifier in every session so far, so push from a terminal.
 **Phase:** **Foreman is its own Electron app.** S2 reached parity on 2026-09-04: from `New ticket` to Review unattended in 5 min 13 s on `~/foreman-demo`, a forced QA FAIL re-ran Engineer within 16 s, and the pipeline kept running with the window closed. `extension/` is dead code until S3 deletes it. Next is S3 (cutover and reference cleanup), then Plan 8b (worktrees) on the new shell, then 9 and 10.
 **State:** 507 tests passing, typecheck clean, the app runs with `npm run dev` and packages with `npm run dist`. **The pipeline now runs itself**: from `Create ticket` to Review with no click, the board refreshing as it goes, a live feed in the ticket, and a QA failure looping back to Engineer. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plan 8b (worktrees) is next, then 9 (ship) and 10 (the face).
 **State:** 388 tests passing, both typechecks clean, all four graphify graphs built.
