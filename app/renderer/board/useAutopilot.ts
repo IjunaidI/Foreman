@@ -1,41 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { tick, readAuto, writeAuto } from '../../shared/autopilot';
-import { startRole } from './agentSession';
-import type { ForemanHost } from '../host';
-import type { TicketRecord } from '../../shared/ticketSchema';
+import { getAutopilot, setAutopilot, onChanged } from './foremanClient';
 
 /**
- * Ticks the autopilot after every load of the board, and owns the Auto toggle.
- *
- * Lives in the panel because only the panel can reach `sendPrompt`. While the
- * panel is mounted a finished session reloads the board, the reload ticks,
- * and the tick starts the next role. When the panel is not mounted the chain
- * pauses at the next role and resumes on the next mount.
+ * The Auto toggle. The loop itself lives in main so it outlives the window;
+ * this hook only mirrors the setting and lets the person flip it.
  */
-export function useAutopilot(
-  host: ForemanHost,
-  tickets: TicketRecord[],
-  reload: () => void
-): { auto: boolean; setAuto: (on: boolean) => void } {
-  const [auto, setAutoState] = useState(() => readAuto(host.storage));
-
-  const reloadRef = useRef(reload);
-  reloadRef.current = reload;
+export function useAutopilot(): { auto: boolean; setAuto: (on: boolean) => void } {
+  const [auto, setAutoState] = useState(true);
+  // A read that started before a local write must not overwrite it when it
+  // lands; the write is the newer fact.
+  const writes = useRef(0);
 
   useEffect(() => {
-    if (!auto) return;
-    tick(tickets, (role, id, opts) =>
-      startRole(role, id, () => reloadRef.current(), { ...opts, onSettled: () => reloadRef.current() })
-    );
-  }, [auto, tickets]);
+    let cancelled = false;
+    const read = () => {
+      const seen = writes.current;
+      getAutopilot()
+        .then((on) => { if (!cancelled && writes.current === seen) setAutoState(on); })
+        .catch(() => undefined);
+    };
+    read();
+    const off = onChanged((e) => { if (e.reason === 'autopilot') read(); });
+    return () => { cancelled = true; off(); };
+  }, []);
 
-  const setAuto = useCallback(
-    (on: boolean) => {
-      setAutoState(on);
-      void writeAuto(host.storage, on);
-    },
-    [host]
-  );
+  const setAuto = useCallback((on: boolean) => {
+    writes.current += 1;
+    setAutoState(on);
+    void setAutopilot(on).catch(() => undefined);
+  }, []);
 
   return { auto, setAuto };
 }

@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { useTicketDetail } from './useTicketDetail';
-import { setForemanServices } from './foremanClient';
+import { setForemanBridge } from './foremanClient';
+import { fakeBridge } from './testBridge';
 import type { TicketRecord } from '../../shared/ticketSchema';
 
-beforeEach(() => setForemanServices(null));
+beforeEach(() => setForemanBridge(null));
 
 function rec(over: Partial<TicketRecord> = {}): TicketRecord {
   return {
@@ -32,7 +33,7 @@ function backend(handlers: Record<string, (args: Record<string, unknown>) => unk
     if (!fn) throw new Error(`unexpected tool ${name}`);
     return fn(args);
   });
-  setForemanServices({ ai: { callBackendTool } });
+  setForemanBridge(fakeBridge(callBackendTool).bridge);
   return callBackendTool;
 }
 
@@ -120,7 +121,7 @@ describe('useTicketDetail', () => {
     await act(async () => {
       await expect(result.current.sendBack('Criteria are too thin.')).resolves.toBe(true);
     });
-    expect(call).toHaveBeenCalledWith('foreman.recall_ticket', {
+    expect(call).toHaveBeenCalledWith('recall_ticket', {
       id: 'FM-003', reason: 'Criteria are too thin.',
     });
   });

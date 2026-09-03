@@ -52,20 +52,14 @@ const shoot = async (out) => {
   console.log('screenshot ->', out);
 };
 
-// Waits for the button and for the board to actually mount, so a slow hydrate
-// does not produce a screenshot of a skeleton.
+// Waits for the board to actually mount, so a slow hydrate does not produce a
+// screenshot of a skeleton. The board is the window: there is no button to find.
 const OPEN_BOARD = `(async () => {
-  const findBtn = () => [...document.querySelectorAll('button,[role="button"]')]
-    .find(b => (b.getAttribute('title') || b.getAttribute('aria-label') || '').trim() === 'Foreman');
   const deadline = Date.now() + 30000;
-  while (Date.now() < deadline && !findBtn()) await new Promise(r => setTimeout(r, 500));
-  const btn = findBtn();
-  if (!btn) return { ok: false, reason: 'no Foreman button in the gutter' };
-  btn.click();
-  const d2 = Date.now() + 15000;
-  while (Date.now() < d2 && !document.querySelector('.foreman-root')) {
+  while (Date.now() < deadline && !document.querySelector('.foreman-root')) {
     await new Promise(r => setTimeout(r, 300));
   }
+  if (!document.querySelector('.foreman-root')) return { ok: false, reason: 'the board did not mount' };
   return {
     ok: true,
     tickets: document.querySelectorAll('.foreman-ticket').length,

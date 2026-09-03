@@ -5,7 +5,6 @@ import { GateThreshold } from './GateThreshold';
 import { Masthead } from './Masthead';
 import { TicketModal } from './TicketModal';
 import { IntakeDialog } from './IntakeDialog';
-import type { ForemanHost } from '../host';
 import type { TicketRecord } from '../../shared/ticketSchema';
 import '../styles/board.css';
 
@@ -19,14 +18,14 @@ function isHeld(record: TicketRecord): boolean {
 }
 
 export function BoardPanel({
-  host,
+  projectName,
   tickets,
   error,
   onRetry,
   auto = true,
   onToggleAuto = () => {},
 }: {
-  host: ForemanHost;
+  projectName: string;
   tickets: TicketRecord[];
   error: string | null;
   onRetry: () => void;
@@ -41,7 +40,7 @@ export function BoardPanel({
   return (
     <div className="foreman-root">
       <Masthead
-        workspaceName={host.workspacePath.split('/').filter(Boolean).pop() ?? 'Project'}
+        workspaceName={projectName || 'Project'}
         open={tickets.length}
         blocked={tickets.filter(isHeld).length}
         auto={auto}

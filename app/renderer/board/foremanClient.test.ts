@@ -1,47 +1,49 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
-  setForemanServices, listTickets, answerQuestion, setDesignGate,
-  ForemanBackendUnavailable,
+  setForemanBridge, listTickets, answerQuestion, startRun, ForemanBackendUnavailable,
 } from './foremanClient';
+import { fakeBridge } from './testBridge';
 
-beforeEach(() => setForemanServices(null));
+beforeEach(() => setForemanBridge(null));
 
 describe('foremanClient', () => {
-  it('throws a typed error when activate never supplied services', async () => {
+  it('says the store is unreachable when there is no bridge', async () => {
     await expect(listTickets()).rejects.toBeInstanceOf(ForemanBackendUnavailable);
+    await expect(listTickets()).rejects.toThrow('The Foreman store is not running.');
   });
 
-  it('throws a typed error when the ai service is missing', async () => {
-    setForemanServices({});
-    await expect(listTickets()).rejects.toBeInstanceOf(ForemanBackendUnavailable);
-  });
-
-  it('namespaces tool names with foreman.', async () => {
-    const callBackendTool = vi.fn(async () => ({ tickets: [] }));
-    setForemanServices({ ai: { callBackendTool } });
+  it('calls tools by their bare store names', async () => {
+    const call = vi.fn(async () => ({ tickets: [] }));
+    setForemanBridge(fakeBridge(call).bridge);
     await listTickets();
-    expect(callBackendTool).toHaveBeenCalledWith('foreman.list_tickets', {});
+    expect(call).toHaveBeenCalledWith('list_tickets', {});
   });
 
-  it('unwraps the tickets array', async () => {
-    const callBackendTool = vi.fn(async () => ({ tickets: [{ ticket: { id: 'FM-001' } }] }));
-    setForemanServices({ ai: { callBackendTool } });
-    const out = await listTickets();
-    expect(out).toHaveLength(1);
+  it('unwraps the ticket list', async () => {
+    const call = vi.fn(async () => ({ tickets: [{ ticket: { id: 'FM-001' } }] }));
+    setForemanBridge(fakeBridge(call).bridge);
+    const tickets = await listTickets();
+    expect(tickets).toHaveLength(1);
   });
 
-  it('passes answer arguments through in the shape the tool expects', async () => {
-    const callBackendTool = vi.fn(async () => ({ ok: true }));
-    setForemanServices({ ai: { callBackendTool } });
-    await answerQuestion('FM-003', 'Q-1', 'Markdown.');
-    expect(callBackendTool).toHaveBeenCalledWith('foreman.answer_question', {
-      id: 'FM-003', question_id: 'Q-1', answer: 'Markdown.',
-    });
+  it('renames camelCase arguments to the store spelling', async () => {
+    const call = vi.fn(async () => ({ ok: true }));
+    setForemanBridge(fakeBridge(call).bridge);
+    await answerQuestion('FM-001', 'Q-1', 'Markdown.');
+    expect(call).toHaveBeenCalledWith('answer_question', { id: 'FM-001', question_id: 'Q-1', answer: 'Markdown.' });
   });
 
-  it('surfaces a backend error rather than swallowing it', async () => {
-    const callBackendTool = vi.fn(async () => { throw new Error('module not running'); });
-    setForemanServices({ ai: { callBackendTool } });
-    await expect(setDesignGate('FM-003', 'PASS')).rejects.toThrow(/module not running/);
+  it('passes a store error through with its message', async () => {
+    const call = vi.fn(async () => { throw new Error('module not running'); });
+    setForemanBridge(fakeBridge(call).bridge);
+    await expect(listTickets()).rejects.toThrow('module not running');
+  });
+
+  it('asks main to start a run and returns its answer', async () => {
+    const call = vi.fn(async () => ({ started: false, reason: 'BA is already running on FM-001.' }));
+    setForemanBridge(fakeBridge(call).bridge);
+    const r = await startRun({ role: 'ba', id: 'FM-001' });
+    expect(call).toHaveBeenCalledWith('start_run', { role: 'ba', id: 'FM-001' });
+    expect(r).toEqual({ started: false, reason: 'BA is already running on FM-001.' });
   });
 });

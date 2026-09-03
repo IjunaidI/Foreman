@@ -2,21 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { IntakeDialog } from './IntakeDialog';
-import { setForemanServices } from './foremanClient';
+import { setForemanBridge } from './foremanClient';
+import { fakeBridge } from './testBridge';
 
-beforeEach(() => setForemanServices(null));
-
-type PromptOptions = {
-  prompt: string;
-  sessionName?: string;
-  provider?: 'claude-code' | 'claude' | 'openai' | 'openai-codex';
-  model?: string;
-};
-
+beforeEach(() => setForemanBridge(null));
 
 function backend(impl: (name: string, args: Record<string, unknown>) => unknown) {
   const callBackendTool = vi.fn(async (name: string, args: Record<string, unknown>) => impl(name, args));
-  setForemanServices({ ai: { callBackendTool } });
+  setForemanBridge(fakeBridge(callBackendTool).bridge);
   return callBackendTool;
 }
 
@@ -33,7 +26,7 @@ describe('IntakeDialog', () => {
     await userEvent.type(screen.getByLabelText('Title'), 'Add session export');
     await userEvent.type(screen.getByLabelText('Details'), 'Export a session as markdown.');
     await userEvent.click(screen.getByRole('button', { name: 'Create ticket' }));
-    expect(call).toHaveBeenCalledWith('foreman.create_ticket', {
+    expect(call).toHaveBeenCalledWith('create_ticket', {
       title: 'Add session export', summary: 'Export a session as markdown.',
     });
   });
@@ -60,15 +53,10 @@ describe('IntakeDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
   it('starts BA on the ticket it just created', async () => {
-    const call = backend((name) =>
-      name === 'foreman.create_ticket' ? { id: 'FM-002' } : {}
-    );
-    const sendPrompt = vi.fn(async (_o: PromptOptions) => ({ sessionId: 's1', response: '' }));
-    setForemanServices({ ai: { callBackendTool: call as never, sendPrompt } });
+    const call = backend((name) => (name === 'create_ticket' ? { id: 'FM-002' } : { started: true }));
     render(<IntakeDialog onClose={() => {}} onCreated={() => {}} />);
     await userEvent.type(screen.getByLabelText('Title'), 'Add session export');
     await userEvent.click(screen.getByRole('button', { name: 'Create ticket' }));
-    await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalled());
-    expect(sendPrompt.mock.calls[0][0].prompt).toContain('FM-002');
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('start_run', { role: 'ba', id: 'FM-002' }));
   });
 });

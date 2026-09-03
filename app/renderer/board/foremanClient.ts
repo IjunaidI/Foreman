@@ -1,9 +1,12 @@
-import type { ForemanServices } from '../host';
 import type { TicketRecord } from '../../shared/ticketSchema';
-import type { RunEvent } from '../../main/store/runLog';
 import type { GateVerdict, RoleId } from '../../shared/types';
+import type {
+  ForemanBridge, ChangedEvent, RunLog, StartRunArgs, StartRunResult, ProjectInfo,
+} from '../../shared/ipc';
 
-/** Raised when the backend module is not reachable, so the board can say so plainly. */
+export type { RunLog } from '../../shared/ipc';
+
+/** Raised when main is not reachable, so the board can say so plainly. */
 export class ForemanBackendUnavailable extends Error {
   constructor() {
     super('The Foreman store is not running.');
@@ -11,22 +14,21 @@ export class ForemanBackendUnavailable extends Error {
   }
 }
 
-let services: ForemanServices | null = null;
+let bridge: ForemanBridge | null = null;
 
-/** Called once from activate(). The panel has no other route to callBackendTool. */
-export function setForemanServices(next: ForemanServices | null): void {
-  services = next;
+/** Set once from the renderer entry with `window.foreman`; tests set a fake. */
+export function setForemanBridge(next: ForemanBridge | null): void {
+  bridge = next;
 }
 
-/** The single handle on the host, shared with agentSession so there is one source. */
-export function getForemanServices(): ForemanServices | null {
-  return services;
+/** Subscribe to main's "something changed" push. A no-op unsubscribe without a bridge. */
+export function onChanged(cb: (e: ChangedEvent) => void): () => void {
+  return bridge ? bridge.onChanged(cb) : () => {};
 }
 
 async function call<T>(tool: string, args: Record<string, unknown> = {}): Promise<T> {
-  const ai = services?.ai;
-  if (!ai?.callBackendTool) throw new ForemanBackendUnavailable();
-  return (await ai.callBackendTool(`foreman.${tool}`, args)) as T;
+  if (!bridge) throw new ForemanBackendUnavailable();
+  return (await bridge.call(tool, args)) as T;
 }
 
 export async function listTickets(): Promise<TicketRecord[]> {
@@ -43,19 +45,11 @@ export async function createTicket(title: string, summary: string): Promise<stri
   return res.id;
 }
 
-export async function answerQuestion(
-  id: string,
-  questionId: string,
-  answer: string
-): Promise<void> {
+export async function answerQuestion(id: string, questionId: string, answer: string): Promise<void> {
   await call('answer_question', { id, question_id: questionId, answer });
 }
 
-export async function setDesignGate(
-  id: string,
-  verdict: GateVerdict,
-  reason?: string
-): Promise<void> {
+export async function setDesignGate(id: string, verdict: GateVerdict, reason?: string): Promise<void> {
   await call('set_design_gate', { id, verdict, ...(reason ? { reason } : {}) });
 }
 
@@ -72,12 +66,6 @@ export async function finishRun(id: string, sessionId?: string): Promise<void> {
   await call('finish_run', { id, ...(sessionId ? { session_id: sessionId } : {}) });
 }
 
-export interface RunLog {
-  role: RoleId | null;
-  running: boolean;
-  events: RunEvent[];
-}
-
 export async function getRunLog(id: string): Promise<RunLog> {
   const res = await call<Partial<RunLog>>('get_run_log', { id });
   return {
@@ -85,4 +73,23 @@ export async function getRunLog(id: string): Promise<RunLog> {
     running: Boolean(res?.running),
     events: Array.isArray(res?.events) ? res!.events! : [],
   };
+}
+
+/** Ask main to start a role on a ticket. Resolves once the run is recorded, not when it ends. */
+export async function startRun(args: StartRunArgs): Promise<StartRunResult> {
+  const res = await call<Partial<StartRunResult>>('start_run', { ...args });
+  return { started: Boolean(res?.started), ...(res?.reason ? { reason: res.reason } : {}) };
+}
+
+export async function getProject(): Promise<ProjectInfo> {
+  const res = await call<Partial<ProjectInfo>>('get_project');
+  return { path: res?.path ?? '', name: res?.name ?? 'Project' };
+}
+
+export async function getAutopilot(): Promise<boolean> {
+  return (await call<unknown>('get_autopilot')) !== false;
+}
+
+export async function setAutopilot(on: boolean): Promise<void> {
+  await call('set_autopilot', { on });
 }

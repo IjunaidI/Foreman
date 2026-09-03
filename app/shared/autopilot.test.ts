@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { tick, readAuto, writeAuto, AUTO_KEY } from './autopilot';
+import { tick } from './autopilot';
 import type { TicketRecord } from './ticketSchema';
-import type { ForemanStorage } from '../renderer/host';
 
 function record(id: string, over: Partial<TicketRecord['ticket']> = {}, extra: Partial<TicketRecord> = {}): TicketRecord {
   return {
@@ -75,27 +74,3 @@ describe('tick', () => {
   });
 });
 
-describe('the Auto setting', () => {
-  function storage(initial: Record<string, unknown> = {}): ForemanStorage & { data: Record<string, unknown> } {
-    const data = { ...initial };
-    return {
-      data,
-      get: <T,>(key: string) => data[key] as T | undefined,
-      set: async <T,>(key: string, value: T) => { data[key] = value; },
-    };
-  }
-
-  it('defaults to on — the default is unattended', () => {
-    expect(readAuto(storage())).toBe(true);
-  });
-
-  it('reads an explicit off', () => {
-    expect(readAuto(storage({ [AUTO_KEY]: false }))).toBe(false);
-  });
-
-  it('writes the choice under its key', async () => {
-    const s = storage();
-    await writeAuto(s, false);
-    expect(s.data[AUTO_KEY]).toBe(false);
-  });
-});

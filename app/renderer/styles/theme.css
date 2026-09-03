@@ -1,0 +1,35 @@
+/*
+ * Foreman Day — the palette the extension used to contribute to the host as a
+ * theme. The host injected these twenty variables; the app defines them itself.
+ * Job-ticket manila with stamp-pad indigo as the accent.
+ */
+:root {
+  color-scheme: light;
+  --nim-bg: #F2EDE3;
+  --nim-bg-secondary: #E8E1D4;
+  --nim-bg-tertiary: #DDD4C4;
+  --nim-bg-hover: rgba(36, 31, 26, 0.05);
+  --nim-bg-selected: rgba(59, 58, 143, 0.12);
+  --nim-bg-active: rgba(59, 58, 143, 0.18);
+  --nim-text: #241F1A;
+  --nim-text-muted: #6B6157;
+  --nim-text-faint: #9A9083;
+  --nim-text-disabled: #B5AC9E;
+  --nim-border: #C9BFAC;
+  --nim-border-focus: #3B3A8F;
+  --nim-primary: #3B3A8F;
+  --nim-primary-hover: #2E2D73;
+  --nim-link: #3B3A8F;
+  --nim-link-hover: #2E2D73;
+  --nim-success: #2F6B4F;
+  --nim-warning: #B07A1E;
+  --nim-error: #A32D22;
+  --nim-info: #46608A;
+}
+
+html, body, #root {
+  margin: 0;
+  min-height: 100%;
+  background: var(--nim-bg);
+  color: var(--nim-text);
+}

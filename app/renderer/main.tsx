@@ -1,23 +1,34 @@
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import './styles/theme.css';
 import { BoardPanel } from './board/BoardPanel';
 import { useTickets } from './board/useTickets';
 import { useAutopilot } from './board/useAutopilot';
-import { setForemanServices } from './board/foremanClient';
-import type { ForemanHost } from './host';
+import { setForemanBridge, getProject } from './board/foremanClient';
 
-// Task 1 stub: the moved board still speaks the host's interfaces. Task 2
-// replaces this with the IPC bridge and deletes ./host.
-const host = {
-  workspacePath: '',
-  storage: { get: () => undefined, set: async () => {} },
-} as unknown as ForemanHost;
-setForemanServices(null);
+setForemanBridge(window.foreman ?? null);
+
+function useProjectName(): string {
+  const [name, setName] = useState('');
+  useEffect(() => {
+    getProject().then((p) => setName(p.name)).catch(() => undefined);
+  }, []);
+  return name;
+}
 
 function App() {
-  const { tickets, error, reload } = useTickets(host);
-  const { auto, setAuto } = useAutopilot(host, tickets, reload);
+  const projectName = useProjectName();
+  const { tickets, error, reload } = useTickets();
+  const { auto, setAuto } = useAutopilot();
   return (
-    <BoardPanel host={host} tickets={tickets} error={error} onRetry={reload} auto={auto} onToggleAuto={setAuto} />
+    <BoardPanel
+      projectName={projectName}
+      tickets={tickets}
+      error={error}
+      onRetry={reload}
+      auto={auto}
+      onToggleAuto={setAuto}
+    />
   );
 }
 

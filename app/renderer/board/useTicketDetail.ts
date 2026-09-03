@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getTicket, answerQuestion, setDesignGate, recallTicket } from './foremanClient';
 import { inFlight } from '../../shared/transitions';
-import { roleRunningFor } from './agentSession';
 import type { TicketRecord } from '../../shared/ticketSchema';
 import type { GateVerdict } from '../../shared/types';
 
@@ -71,7 +70,7 @@ export function useTicketDetail(id: string | null, onChanged: () => void): Ticke
         setError(null);
         // While a session is on this ticket, what the modal shows goes stale
         // in seconds. Re-read quietly — no loading state, no flicker.
-        if (inFlight(next) || roleRunningFor(id)) {
+        if (inFlight(next)) {
           timer = setTimeout(() => { void load(); }, DETAIL_POLL_MS);
         }
       } catch (err) {

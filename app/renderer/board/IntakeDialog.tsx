@@ -31,9 +31,9 @@ export function IntakeDialog({
     setError(null);
     try {
       const newId = await createTicket(name, details.trim());
-      // A10: you submit a task with details, and BA runs. Not awaited — a BA run
-      // takes minutes and `sendPrompt` only resolves when the session finishes.
-      startBA(newId, (message) => setError(`BA did not start: ${message}`), { onSettled: onCreated });
+      // A10: you submit a task with details, and BA runs. Not awaited — the
+      // dialog closes now, and the ticket's own view says whether BA started.
+      void startBA(newId).catch(() => undefined);
       onCreated();
       onClose();
     } catch (err) {

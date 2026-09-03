@@ -1,19 +1,16 @@
 /**
- * Foreman — backend module.
+ * Foreman — the store's tool table.
  *
- * Runs in an Electron utility process. It is the only writer of `.foreman/`,
- * which lives in the user's repo (NOT `dataDir` — that is for machine-local
- * rebuildable state and must never hold tickets).
+ * Runs in the Electron main process. It is the only writer of `.foreman/`,
+ * which lives in the person's project (never in userData — that is for
+ * machine-local rebuildable state and must never hold tickets).
  *
- * Every tool below is registered with the host. Registration is NOT a security
- * boundary: `callBackendTool` can only reach registered tools, so the panel
- * requires registration, and anything the panel can call an agent could call
- * too. The tools in WITHHELD_FROM_AGENTS are withheld by the role subagents'
- * tool allowlists and a PreToolUse hook, not by hiding them here.
+ * The board reaches every tool here over `foreman:call`. A role's session
+ * reaches only the tools its per-role MCP server was built from; the tools in
+ * WITHHELD_FROM_AGENTS are never built into any role's server, and the
+ * plugin's PreToolUse guard denies them as defence in depth.
  */
-import os from 'node:os';
-import path from 'node:path';
-import { readRunLog } from './store/runLog';
+import type { RunLog } from '../shared/ipc';
 import {
   listTickets, readTicket, createTicket, writeRequirements,
   answerQuestion, setDesignGate, recallTicket, askQuestion,
@@ -24,25 +21,14 @@ import type {
 } from '../shared/ticketSchema';
 import type { GateVerdict, RoleId } from '../shared/types';
 
-type LogLevel = 'debug' | 'info' | 'warn' | 'error';
-
-interface ActivateCtx {
-  services: {
-    workspacePath: string;
-    extensionPath: string;
-    dataDir: string;
-    log: (level: LogLevel, message: string, data?: unknown) => void;
-    registerMcpTools: (
-      tools: Array<{
-        name: string;
-        description?: string;
-        inputSchema?: unknown;
-        voiceAgent?: boolean;
-        scope?: 'global' | 'editor';
-      }>
-    ) => Promise<{ registered: string[] }>;
-  };
+export interface ToolDeps {
+  /** The activity feed for a ticket. Main supplies the in-memory feed; the default is empty. */
+  readRunLog(id: string): RunLog | Promise<RunLog>;
 }
+
+const NO_FEED: ToolDeps = {
+  readRunLog: () => ({ role: null, running: false, events: [] }),
+};
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
   type: 'object' as const, properties, required,
@@ -67,9 +53,10 @@ export const TOOL_DESCRIPTORS = [
 ] as const;
 
 /**
- * Tools no agent may call. Enforced in the roles plan by omitting them from each
- * subagent's `tools:` allowlist and denying them in a PreToolUse hook. Listed
- * here so that enforcement has a single source of truth to assert against.
+ * Tools no agent may call. Enforced by construction: no role's MCP server is
+ * built from them (session/roles.ts) and the plugin's PreToolUse guard denies
+ * them by suffix. Listed here so that enforcement has one source of truth to
+ * assert against.
  */
 export const WITHHELD_FROM_AGENTS = [
   'answer_question',
@@ -80,159 +67,148 @@ export const WITHHELD_FROM_AGENTS = [
   'finish_run',
 ] as const;
 
-export async function activate(ctx: ActivateCtx) {
-  const { workspacePath, log, registerMcpTools } = ctx.services;
+export type ToolName = (typeof TOOL_DESCRIPTORS)[number]['name'];
 
-  await registerMcpTools(
-    TOOL_DESCRIPTORS.map((t) => ({
-      name: t.name,
-      description: t.description,
-      inputSchema: t.inputSchema,
-      voiceAgent: false,
-      scope: 'global' as const,
-    }))
-  );
-  log('info', `[foreman] store ready at ${workspacePath}/.foreman`);
+/** Calls that can change what the board shows. Main pushes `foreman:changed` after each. */
+export const MUTATING: ReadonlySet<ToolName> = new Set<ToolName>(
+  TOOL_DESCRIPTORS.map((t) => t.name).filter((n) => !['list_tickets', 'get_ticket', 'get_run_log'].includes(n))
+);
+
+export function createTools(workspacePath: string, deps: Partial<ToolDeps> = {}) {
+  const { readRunLog } = { ...NO_FEED, ...deps };
 
   return {
-    methods: {
-      list_tickets: async () => ({ tickets: await listTickets(workspacePath) }),
+    list_tickets: async () => ({ tickets: await listTickets(workspacePath) }),
 
-      get_ticket: async (p: { id?: string }) => {
-        if (!p?.id) throw new Error('id is required');
-        return await readTicket(workspacePath, p.id);
-      },
+    get_ticket: async (p: { id?: string }) => {
+      if (!p?.id) throw new Error('id is required');
+      return await readTicket(workspacePath, p.id);
+    },
 
-      create_ticket: async (p: { title?: string; summary?: string }) => {
-        if (!p?.title) throw new Error('title is required');
-        return { id: await createTicket(workspacePath, { title: p.title, summary: p.summary ?? '' }) };
-      },
+    create_ticket: async (p: { title?: string; summary?: string }) => {
+      if (!p?.title) throw new Error('title is required');
+      return { id: await createTicket(workspacePath, { title: p.title, summary: p.summary ?? '' }) };
+    },
 
-      write_requirements: async (p: {
-        id?: string;
-        completeness?: string;
-        criteria?: Criterion[];
-        assumptions?: Assumption[];
-        questions?: Question[];
-        reason?: string;
-        context?: string;
-        effort?: unknown;
-      }) => {
-        if (!p?.id) throw new Error('id is required');
-        // `needs_input` is the pre-2026-09-01 spelling of `partial`; accepted so
-        // an older caller does not break, normalised so only one value is stored.
-        const raw = p.completeness === 'needs_input' ? 'partial' : p.completeness;
-        if (raw !== 'complete' && raw !== 'partial' && raw !== 'blocked') {
-          throw new Error("completeness must be 'complete', 'partial' or 'blocked'");
-        }
-        if (raw === 'blocked' && !p.reason?.trim()) {
-          throw new Error('A blocked ticket needs a reason.');
-        }
-        await writeRequirements(workspacePath, p.id, {
-          completeness: raw,
-          criteria: p.criteria ?? [],
-          assumptions: p.assumptions,
-          questions: p.questions,
-          reason: p.reason,
-          context: p.context,
-          effort: p.effort,
-        });
-        return { ok: true };
-      },
+    write_requirements: async (p: {
+      id?: string;
+      completeness?: string;
+      criteria?: Criterion[];
+      assumptions?: Assumption[];
+      questions?: Question[];
+      reason?: string;
+      context?: string;
+      effort?: unknown;
+    }) => {
+      if (!p?.id) throw new Error('id is required');
+      // `needs_input` is the pre-2026-09-01 spelling of `partial`; accepted so
+      // an older caller does not break, normalised so only one value is stored.
+      const raw = p.completeness === 'needs_input' ? 'partial' : p.completeness;
+      if (raw !== 'complete' && raw !== 'partial' && raw !== 'blocked') {
+        throw new Error("completeness must be 'complete', 'partial' or 'blocked'");
+      }
+      if (raw === 'blocked' && !p.reason?.trim()) {
+        throw new Error('A blocked ticket needs a reason.');
+      }
+      await writeRequirements(workspacePath, p.id, {
+        completeness: raw,
+        criteria: p.criteria ?? [],
+        assumptions: p.assumptions,
+        questions: p.questions,
+        reason: p.reason,
+        context: p.context,
+        effort: p.effort,
+      });
+      return { ok: true };
+    },
 
-      ask_question: async (p: { id?: string; text?: string }) => {
-        if (!p?.id) throw new Error('id is required');
-        if (!p.text?.trim()) throw new Error('text is required');
-        return { question_id: await askQuestion(workspacePath, p.id, p.text) };
-      },
+    ask_question: async (p: { id?: string; text?: string }) => {
+      if (!p?.id) throw new Error('id is required');
+      if (!p.text?.trim()) throw new Error('text is required');
+      return { question_id: await askQuestion(workspacePath, p.id, p.text) };
+    },
 
-      write_impl_notes: async (p: {
-        id?: string; covers?: string[]; branch?: string; notes?: string;
-      }) => {
-        if (!p?.id) throw new Error('id is required');
-        if (!Array.isArray(p.covers) || p.covers.length === 0) {
-          throw new Error('covers must name at least one criterion');
-        }
-        await writeImplNotes(workspacePath, p.id, {
-          covers: p.covers, branch: p.branch, notes: p.notes,
-        });
-        return { ok: true };
-      },
+    write_impl_notes: async (p: {
+      id?: string; covers?: string[]; branch?: string; notes?: string;
+    }) => {
+      if (!p?.id) throw new Error('id is required');
+      if (!Array.isArray(p.covers) || p.covers.length === 0) {
+        throw new Error('covers must name at least one criterion');
+      }
+      await writeImplNotes(workspacePath, p.id, {
+        covers: p.covers, branch: p.branch, notes: p.notes,
+      });
+      return { ok: true };
+    },
 
-      write_test_report: async (p: {
-        id?: string; verdict?: string; results?: CriterionResult[];
-        command?: string; notes?: string;
-      }) => {
-        if (!p?.id) throw new Error('id is required');
-        // WAIVED is absent on purpose. Waiving is a person's judgement, and an
-        // agent that could waive its own gate is the failure this prevents.
-        const allowed = ['PASS', 'CONCERNS', 'FAIL', 'NOT_VERIFIED'];
-        if (!p.verdict || !allowed.includes(p.verdict)) {
-          throw new Error(`verdict must be one of ${allowed.join(', ')}`);
-        }
-        await writeTestReport(workspacePath, p.id, {
-          verdict: p.verdict as GateVerdict,
-          results: p.results ?? [],
-          command: p.command,
-          notes: p.notes,
-        });
-        return { ok: true };
-      },
+    write_test_report: async (p: {
+      id?: string; verdict?: string; results?: CriterionResult[];
+      command?: string; notes?: string;
+    }) => {
+      if (!p?.id) throw new Error('id is required');
+      // WAIVED is absent on purpose. Waiving is a person's judgement, and an
+      // agent that could waive its own gate is the failure this prevents.
+      const allowed = ['PASS', 'CONCERNS', 'FAIL', 'NOT_VERIFIED'];
+      if (!p.verdict || !allowed.includes(p.verdict)) {
+        throw new Error(`verdict must be one of ${allowed.join(', ')}`);
+      }
+      await writeTestReport(workspacePath, p.id, {
+        verdict: p.verdict as GateVerdict,
+        results: p.results ?? [],
+        command: p.command,
+        notes: p.notes,
+      });
+      return { ok: true };
+    },
 
-      answer_question: async (p: { id?: string; question_id?: string; answer?: string }) => {
-        if (!p?.id || !p?.question_id) throw new Error('id and question_id are required');
-        if (!p.answer?.trim()) throw new Error('answer is required');
-        await answerQuestion(workspacePath, p.id, p.question_id, p.answer);
-        return { ok: true };
-      },
+    answer_question: async (p: { id?: string; question_id?: string; answer?: string }) => {
+      if (!p?.id || !p?.question_id) throw new Error('id and question_id are required');
+      if (!p.answer?.trim()) throw new Error('answer is required');
+      await answerQuestion(workspacePath, p.id, p.question_id, p.answer);
+      return { ok: true };
+    },
 
-      set_design_gate: async (p: { id?: string; verdict?: string; reason?: string }) => {
-        if (!p?.id) throw new Error('id is required');
-        await setDesignGate(workspacePath, p.id, p.verdict as GateVerdict, p.reason);
-        return { ok: true };
-      },
+    set_design_gate: async (p: { id?: string; verdict?: string; reason?: string }) => {
+      if (!p?.id) throw new Error('id is required');
+      await setDesignGate(workspacePath, p.id, p.verdict as GateVerdict, p.reason);
+      return { ok: true };
+    },
 
-      recall_ticket: async (p: { id?: string; reason?: string }) => {
-        if (!p?.id) throw new Error('id is required');
-        await recallTicket(workspacePath, p.id, p.reason ?? '');
-        return { ok: true };
-      },
+    recall_ticket: async (p: { id?: string; reason?: string }) => {
+      if (!p?.id) throw new Error('id is required');
+      await recallTicket(workspacePath, p.id, p.reason ?? '');
+      return { ok: true };
+    },
 
-      advance_stage: async (p: { id?: string }) => {
-        if (!p?.id) throw new Error('id is required');
-        // Reconciliation happens on every requirements write; this re-runs it on demand.
-        const rec = await readTicket(workspacePath, p.id);
-        return { stage: rec.ticket.stage };
-      },
+    advance_stage: async (p: { id?: string }) => {
+      if (!p?.id) throw new Error('id is required');
+      // Reconciliation happens on every requirements write; this re-runs it on demand.
+      const rec = await readTicket(workspacePath, p.id);
+      return { stage: rec.ticket.stage };
+    },
 
-      prepare_run: async (p: { id?: string; role?: string }) => {
-        if (!p?.id) throw new Error('id is required');
-        if (!p.role) throw new Error('role is required');
-        return await prepareRun(workspacePath, p.id, p.role as RoleId);
-      },
+    prepare_run: async (p: { id?: string; role?: string }) => {
+      if (!p?.id) throw new Error('id is required');
+      if (!p.role) throw new Error('role is required');
+      return await prepareRun(workspacePath, p.id, p.role as RoleId);
+    },
 
-      finish_run: async (p: { id?: string; session_id?: string }) => {
-        if (!p?.id) throw new Error('id is required');
-        await finishRun(workspacePath, p.id, p.session_id);
-        return { ok: true };
-      },
+    finish_run: async (p: { id?: string; session_id?: string }) => {
+      if (!p?.id) throw new Error('id is required');
+      await finishRun(workspacePath, p.id, p.session_id);
+      return { ok: true };
+    },
 
-      get_run_log: async (p: { id?: string }) => {
-        if (!p?.id) throw new Error('id is required');
-        const rec = await readTicket(workspacePath, p.id);
-        const runs = rec.ticket.runs ?? [];
-        const current = rec.ticket.run ?? runs[runs.length - 1];
-        if (!current) return { role: null, running: false, events: [] };
-        const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-        const events = await readRunLog({
-          configDir,
-          workspacePath,
-          ticketId: p.id,
-          role: current.role,
-          sessionId: rec.ticket.run ? undefined : current.session_id,
-        });
-        return { role: current.role, running: Boolean(rec.ticket.run), events };
-      },
+    get_run_log: async (p: { id?: string }) => {
+      if (!p?.id) throw new Error('id is required');
+      const rec = await readTicket(workspacePath, p.id);
+      const runs = rec.ticket.runs ?? [];
+      const current = rec.ticket.run ?? runs[runs.length - 1];
+      if (!current) return { role: null, running: false, events: [] } satisfies RunLog;
+      const feed = await readRunLog(p.id);
+      return { role: current.role, running: Boolean(rec.ticket.run), events: feed.events } satisfies RunLog;
     },
   };
 }
+
+export type ToolTable = ReturnType<typeof createTools>;

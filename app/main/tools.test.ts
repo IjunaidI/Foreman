@@ -1,33 +1,17 @@
-import { describe, it, expect, vi } from 'vitest';
+// @vitest-environment node
+import { describe, it, expect } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { activate, TOOL_DESCRIPTORS, WITHHELD_FROM_AGENTS } from './tools';
+import { createTools, TOOL_DESCRIPTORS, WITHHELD_FROM_AGENTS, MUTATING } from './tools';
 
 async function start() {
   const root = await mkdtemp(path.join(tmpdir(), 'foreman-be-'));
-  type ToolArg = Array<{ name: string; description?: string; inputSchema?: unknown }>;
-  const registerMcpTools = vi.fn(async (_tools: ToolArg) => ({ registered: [] as string[] }));
-  const mod = await activate({
-    services: {
-      workspacePath: root,
-      extensionPath: '/ext',
-      dataDir: path.join(root, '.data'),
-      log: () => {},
-      registerMcpTools,
-    },
-  });
-  return { root, mod, registerMcpTools };
+  const mod = { methods: createTools(root) };
+  return { root, mod };
 }
 
-describe('backend module', () => {
-  it('registers every declared tool', async () => {
-    const { root, registerMcpTools } = await start();
-    const registered = (registerMcpTools.mock.calls[0]?.[0] ?? []).map((t) => t.name);
-    expect(registered.sort()).toEqual(TOOL_DESCRIPTORS.map((t) => t.name).sort());
-    await rm(root, { recursive: true, force: true });
-  });
-
+describe('the tool table', () => {
   it('exposes a method for every registered tool name', async () => {
     const { root, mod } = await start();
     for (const t of TOOL_DESCRIPTORS) {
@@ -36,13 +20,17 @@ describe('backend module', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it('registers the withheld tools too, because the panel must reach them', async () => {
-    const { root, registerMcpTools } = await start();
-    const registered = (registerMcpTools.mock.calls[0]?.[0] ?? []).map((t) => t.name);
+  it('answers every withheld tool too, because the board must reach them', async () => {
+    const { root, mod } = await start();
     for (const name of WITHHELD_FROM_AGENTS) {
-      expect(registered).toContain(name);
+      expect(typeof mod.methods[name]).toBe('function');
     }
     await rm(root, { recursive: true, force: true });
+  });
+
+  it('marks every write as mutating and the three reads as not', () => {
+    const reads = TOOL_DESCRIPTORS.map((t) => t.name).filter((n) => !MUTATING.has(n));
+    expect(reads.sort()).toEqual(['get_run_log', 'get_ticket', 'list_tickets']);
   });
 
   it('names the tools the roles plan must deny to agents', () => {

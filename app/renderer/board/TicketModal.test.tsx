@@ -1,20 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TicketModal } from './TicketModal';
-import { setForemanServices } from './foremanClient';
-import { isBARunning } from './agentSession';
+import { setForemanBridge } from './foremanClient';
+import { fakeBridge } from './testBridge';
 import type { TicketRecord } from '../../shared/ticketSchema';
 
-beforeEach(() => setForemanServices(null));
-
-type PromptOptions = {
-  prompt: string;
-  sessionName?: string;
-  provider?: 'claude-code' | 'claude' | 'openai' | 'openai-codex';
-  model?: string;
-};
-
+beforeEach(() => setForemanBridge(null));
 
 function rec(over: Partial<TicketRecord> = {}): TicketRecord {
   return {
@@ -41,7 +33,7 @@ function backend(handlers: Record<string, (args: Record<string, unknown>) => unk
     if (!fn) throw new Error(`unexpected tool ${name}`);
     return fn(args);
   });
-  setForemanServices({ ai: { callBackendTool } });
+  setForemanBridge(fakeBridge(callBackendTool).bridge);
   return callBackendTool;
 }
 
@@ -125,7 +117,7 @@ describe('TicketModal', () => {
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={onChanged} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Approve design' }));
-    expect(call).toHaveBeenCalledWith('foreman.set_design_gate', { id: 'FM-003', verdict: 'PASS' });
+    expect(call).toHaveBeenCalledWith('set_design_gate', { id: 'FM-003', verdict: 'PASS' });
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 
@@ -199,62 +191,64 @@ describe('TicketModal', () => {
     expect(screen.queryByRole('button', { name: 'Run BA' })).not.toBeInTheDocument();
   });
 
-  it('spawns a BA session for the open ticket', async () => {
-    const sendPrompt = vi.fn(async (_o: PromptOptions) => ({ sessionId: 's1', response: '' }));
-    const call = vi.fn(async () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }));
-    setForemanServices({ ai: { callBackendTool: call as never, sendPrompt } });
+  it('asks main to run BA on the open ticket, with its retry position', async () => {
+    const call = backend({ get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }), start_run: () => ({ started: true }) });
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
-    await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalled());
-    expect(sendPrompt.mock.calls[0][0].prompt).toContain('FM-003');
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('start_run', { role: 'ba', id: 'FM-003', attempt: 2, limit: 3 }));
   });
-  it('will not spawn a second BA session from a double click', async () => {
-    // A real session takes minutes; holding this one open keeps the button in
-    // its running state. Released at the end so the module-level in-flight set
-    // does not leak into the next test.
+
+  it('will not ask twice from a double click', async () => {
+    // Main answers only when released, the way a real prepare_run takes a
+    // moment; meanwhile the button already says the role is running.
     let release: (() => void) | undefined;
-    const gate = new Promise<{ sessionId: string; response: string }>((r) => {
-      release = () => r({ sessionId: 's1', response: '' });
-    });
-    const sendPrompt = vi.fn((_o: PromptOptions) => gate);
-    const call = vi.fn(async () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }));
-    setForemanServices({ ai: { callBackendTool: call as never, sendPrompt } });
+    const gate = new Promise<{ started: boolean }>((r) => { release = () => r({ started: true }); });
+    const call = backend({ get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }), start_run: () => gate });
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
-    const button = await screen.findByRole('button', { name: 'Run BA' });
-    await userEvent.click(button);
+    await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
     await userEvent.click(screen.getByRole('button', { name: 'BA running…' }));
-    await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalledTimes(1));
+    expect(call.mock.calls.filter((c) => c[0] === 'start_run')).toHaveLength(1);
     release!();
-    await vi.waitFor(() => expect(isBARunning('FM-003')).toBe(false));
   });
 
   it('says BA is running, so nothing looks like it failed silently', async () => {
-    let release: (() => void) | undefined;
-    const gate = new Promise<{ sessionId: string; response: string }>((r) => {
-      release = () => r({ sessionId: 's1', response: '' });
-    });
-    const sendPrompt = vi.fn((_o: PromptOptions) => gate);
-    const call = vi.fn(async () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }));
-    setForemanServices({ ai: { callBackendTool: call as never, sendPrompt } });
+    backend({ get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }), start_run: () => new Promise(() => {}) });
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
     expect(screen.getByRole('button', { name: 'BA running…' })).toBeDisabled();
-    release!();
-    await vi.waitFor(() => expect(isBARunning('FM-003')).toBe(false));
   });
 
-  it('surfaces a failed spawn instead of swallowing it', async () => {
-    const call = vi.fn(async () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }));
-    setForemanServices({
-      ai: {
-        callBackendTool: call as never,
-        sendPrompt: async (_o: PromptOptions) => { throw new Error('no provider configured'); },
-      },
+  it('surfaces a failed start instead of swallowing it', async () => {
+    backend({
+      get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }),
+      start_run: () => { throw new Error('no provider configured'); },
     });
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
     expect(await screen.findByText(/no provider configured/)).toBeInTheDocument();
     // And it goes back to being runnable, so a transient failure is recoverable.
+    expect(await screen.findByRole('button', { name: 'Run BA' })).toBeEnabled();
+  });
+
+  it('shows why main refused to start a run', async () => {
+    backend({
+      get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }),
+      start_run: () => ({ started: false, reason: 'BA is already running on FM-003.' }),
+    });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
+    expect(await screen.findByText(/already running on FM-003/)).toBeInTheDocument();
+  });
+
+  it('drops the running echo when main says the run settled', async () => {
+    const { bridge, emit } = fakeBridge((name) =>
+      name === 'get_ticket' ? rec({ ticket: { ...rec().ticket, stage: 'ba' } }) : new Promise(() => {})
+    );
+    setForemanBridge(bridge);
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
+    expect(screen.getByRole('button', { name: 'BA running…' })).toBeDisabled();
+    act(() => emit({ reason: 'run_settled', id: 'FM-003' }));
     expect(await screen.findByRole('button', { name: 'Run BA' })).toBeEnabled();
   });
 });
@@ -300,15 +294,9 @@ describe('TicketModal — the back half of the pipeline', () => {
   });
 
   it('says a role is running and refuses a second click', async () => {
-    // sendPrompt never resolves here, which is what a real minutes-long run
-    // looks like from the click handler's point of view.
-    setForemanServices({
-      ai: {
-        callBackendTool: async (name: string) =>
-          name.endsWith('get_ticket') ? past('dev', { implNotes: null }) : {},
-        sendPrompt: () => new Promise(() => {}),
-      },
-    });
+    // start_run never resolves here, which is what a slow prepare_run looks
+    // like from the click handler's point of view.
+    backend({ get_ticket: () => past('dev', { implNotes: null }), start_run: () => new Promise(() => {}) });
     render(<TicketModal id="FM-024" onClose={() => {}} onChanged={() => {}} />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Run Engineer' }));

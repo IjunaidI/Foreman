@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ForemanDialog } from './ForemanDialog';
 import { GateStamp } from './GateStamp';
 import { CriterionRow } from './CriterionRow';
@@ -11,7 +11,7 @@ import { useTicketDetail } from './useTicketDetail';
 import { startRole, type RoleId } from './agentSession';
 import { STAGES } from '../../shared/stages';
 import { manualRun, inFlight } from '../../shared/transitions';
-import { roleRunningFor } from './agentSession';
+import { onChanged as onStoreChanged } from './foremanClient';
 import { ActivityFeed } from './ActivityFeed';
 import { useRunLog } from './useRunLog';
 import type { StageId } from '../../shared/types';
@@ -60,9 +60,14 @@ export function TicketModal({
   // Running is what the store or this panel says, not what a button remembers:
   // the autopilot starts sessions the modal never clicked. The click state is
   // kept only as an echo so the button answers before prepare_run lands.
-  const liveFlag = record ? inFlight(record) || roleRunningFor(record.ticket.id) !== null : false;
+  const liveFlag = record ? inFlight(record) : false;
   const wantedFlag = record ? Boolean(record.ticket.run) || (record.ticket.runs?.length ?? 0) > 0 : false;
   const runLog = useRunLog(id, liveFlag, wantedFlag);
+  // The echo ends when the store confirms the run, or when main says it settled.
+  useEffect(() => { if (record && inFlight(record)) setRunning(null); }, [record]);
+  useEffect(() => onStoreChanged((e) => {
+    if (e.id === id && e.reason === 'run_settled') setRunning(null);
+  }), [id]);
 
   if (loading || (!record && !error)) {
     return (
@@ -139,15 +144,17 @@ export function TicketModal({
             disabled={live}
             onClick={() => {
               setRunError(null);
-              const started = startRole(nextRole, ticket.id, (message) => {
-                setRunError(message);
-                setRunning(null);
-              }, {
-                attempt: retry.attempt,
-                limit: retry.limit,
-                onSettled: () => { setRunning(null); onChanged(); },
-              });
-              if (started) setRunning(nextRole);
+              setRunning(nextRole);
+              startRole(nextRole, ticket.id, { attempt: retry.attempt, limit: retry.limit })
+                .then((r) => {
+                  if (r.started) { onChanged(); return; }
+                  setRunError(r.reason ?? 'It did not start.');
+                  setRunning(null);
+                })
+                .catch((err: Error) => {
+                  setRunError(err.message);
+                  setRunning(null);
+                });
             }}
           >
             {live
