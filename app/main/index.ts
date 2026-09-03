@@ -11,12 +11,19 @@ delete process.env.OPENAI_API_KEY;
 
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { CALL_CHANNEL, CHANGED_CHANNEL, type ChangedEvent } from '../shared/ipc';
+import { query } from '@anthropic-ai/claude-agent-sdk';
+import { CALL_CHANNEL, CHANGED_CHANNEL, type ChangedEvent, type StartRunArgs } from '../shared/ipc';
 import { createTools } from './tools';
 import { handleCall, isMutating, type Extra } from './ipc';
 import { resolveProject } from './project';
 import { readSettings, writeSettings } from './settings';
+import { createRuns } from './runs';
+import { Feed } from './session/feed';
+import { createRoleServer } from './session/server';
+import { run, type RunnerDeps } from './session/runner';
+import { buildSpawnEnv, loginShellEnv, nativeBinaryPath, pluginDir } from './session/env';
 
 if (!app.requestSingleInstanceLock()) app.quit();
 if (!app.isPackaged) app.commandLine.appendSwitch('remote-debugging-port', '9222');
@@ -66,7 +73,33 @@ async function main(): Promise<void> {
   writeSettings(settingsFile, { ...readSettings(settingsFile), lastProject: project });
   log(`project ${project}`);
 
-  const tools = createTools(project);
+  const feed = new Feed();
+  const tools = createTools(project, { readRunLog: (id) => feed.read(id) });
+
+  // Sourced once, like Nimbalyst does; a GUI app's own PATH has no git or npm.
+  const shellEnv = loginShellEnv();
+  const runnerDeps: RunnerDeps = {
+    query,
+    server: (role) => createRoleServer(role, tools),
+    env: async (role) => buildSpawnEnv(process.env, await shellEnv, role),
+    binary: nativeBinaryPath({
+      packaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      platform: process.platform,
+      arch: process.arch,
+      resolve: createRequire(import.meta.url).resolve,
+    }),
+    pluginDir: pluginDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() }),
+    onEvent: (id, ev) => feed.push(id, ev),
+    onInit: (id, m) => log(
+      `[run ${id}] init model=${m.model} auth=${m.apiKeySource} mcp=${m.mcp_servers.map((x) => `${x.name}:${x.status}`).join(',')} plugins=${m.plugins.map((p) => p.name).join(',')}`
+    ),
+    log,
+  };
+  log(`binary ${runnerDeps.binary}`);
+  log(`plugin ${runnerDeps.pluginDir}`);
+  const runs = createRuns({ tools, runner: (req) => run(req, runnerDeps), feed, notify, log });
+
   const extra: Extra = {
     get_project: async () => ({ path: project, name: path.basename(project) }),
     get_autopilot: async () => readSettings(settingsFile).autopilot,
@@ -75,8 +108,7 @@ async function main(): Promise<void> {
       notify({ reason: 'autopilot' });
       return { ok: true };
     },
-    // Task 5 wires the runner.
-    start_run: async () => ({ started: false, reason: 'Runs are not wired yet.' }),
+    start_run: async (a) => runs.start(a as unknown as StartRunArgs),
   };
 
   ipcMain.handle(CALL_CHANNEL, async (_e, name: string, args: Record<string, unknown> = {}) => {
