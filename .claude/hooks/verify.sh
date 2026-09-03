@@ -4,8 +4,8 @@
 # Exists because this session once reported "typecheck clean" by reading the
 # exit code of `tail` rather than `tsc`. A hook cannot make that mistake.
 #
-# Only runs when something under extension/ actually changed, so ordinary
-# conversation turns are not slowed down.
+# Only runs when something under app/ (or the dying extension/) actually
+# changed, so ordinary conversation turns are not slowed down.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
@@ -18,8 +18,8 @@ if printf '%s' "$payload" | grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*
   exit 0
 fi
 
-# Nothing to check unless extension source moved.
-if [ -z "$(git status --porcelain -- extension 2>/dev/null)" ]; then
+# Nothing to check unless app source moved.
+if [ -z "$(git status --porcelain -- app extension 2>/dev/null)" ]; then
   exit 0
 fi
 
@@ -40,7 +40,7 @@ import json, sys
 reason = sys.argv[1].replace('\\n', '\n')
 print(json.dumps({
     "decision": "block",
-    "reason": f"extension/ changed but verification failed. Fix before finishing.\n\n{reason}",
+    "reason": f"app/ changed but verification failed. Fix before finishing.\n\n{reason}",
 }))
 PY
   exit 0

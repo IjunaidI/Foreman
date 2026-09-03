@@ -1,8 +1,9 @@
 # Foreman — Status
 
-**Updated:** 2026-09-03 (evening)
-**Branch:** `main`, working tree clean, S1 merged — **nothing has ever been pushed**; `git push` is blocked by the auto-mode classifier in every session so far, so push from a terminal.
-**Phase:** **Foreman is leaving the Nimbalyst host** (`docs/2026-09-03-standalone-kickoff.md`, decided, not open). **S1, the SDK spike, passed on 2026-09-03**: BA ran from a plain Node process through `@anthropic-ai/claude-agent-sdk@0.3.257` on the Max login, in a fresh worktree, against the store, with no API key anywhere. Next is S2 (the Electron shell to parity), then S3 (cutover), then Plan 8b on the new shell. Before Rev 3: Plans 1-4b, 7 and 8a complete. **The pipeline now runs itself**: from `Create ticket` to Review with no click, the board refreshing as it goes, a live feed in the ticket, and a QA failure looping back to Engineer. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plan 8b (worktrees) is next, then 9 (ship) and 10 (the face).
+**Updated:** 2026-09-04
+**Branch:** `feat/standalone-shell` (S2), to be merged to `main` — **nothing has ever been pushed**; `git push` is blocked by the auto-mode classifier in every session so far, so push from a terminal.
+**Phase:** **Foreman is its own Electron app.** S2 reached parity on 2026-09-04: from `New ticket` to Review unattended in 5 min 13 s on `~/foreman-demo`, a forced QA FAIL re-ran Engineer within 16 s, and the pipeline kept running with the window closed. `extension/` is dead code until S3 deletes it. Next is S3 (cutover and reference cleanup), then Plan 8b (worktrees) on the new shell, then 9 and 10.
+**State:** 506 tests passing, typecheck clean, the app runs with `npm run dev`. **The pipeline now runs itself**: from `Create ticket` to Review with no click, the board refreshing as it goes, a live feed in the ticket, and a QA failure looping back to Engineer. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plan 8b (worktrees) is next, then 9 (ship) and 10 (the face).
 **State:** 388 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
@@ -13,7 +14,24 @@ Read `CLAUDE.md` first for the hard constraints, then this file. The design of
 record for the current work is
 `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`.
 
-**Resuming after S1 (2026-09-03, read this first):**
+**Resuming after S2 (2026-09-04, read this first):**
+
+- **The app is the product now.** `npm run dev` (see
+  `.claude/skills/running-foreman/SKILL.md` for the exact launch line and the
+  traps). `app/main` is Electron main: the store's tool table, the runs, the
+  session runner, the autopilot. `app/renderer` is the board. `app/shared` is
+  the pure domain both import. `app/claude-plugin` is the roles plugin, tools
+  now named `mcp__foreman__<tool>`.
+- **Read "Verified live for S2" below** before touching sessions, the guard, or
+  the autopilot. Two behaviours were found only live: the stalled-run rule and
+  the orphaned-run reap.
+- **Next is S3**, the kickoff's cutover list: delete `extension/`, rewrite
+  `CLAUDE.md` (constraints 2, 3, 4, 7 go), move `docs/superpowers/*`, archive
+  `docs/host-contracts/`, and end with `grep -ri nimbalyst` returning only
+  `NOTICE`, `docs/archive/` and the spec's history.
+- The plan of record for S2 is `docs/superpowers/plans/2026-09-04-foreman-standalone-shell.md`.
+
+**Resuming after S1 (2026-09-03, superseded by S2 where they differ):**
 
 - **Read `docs/2026-09-03-standalone-kickoff.md`.** It is the plan of record
   and it overrides `CLAUDE.md` where they disagree; rewriting `CLAUDE.md` is S3.
@@ -151,7 +169,7 @@ were caught only by looking at the running app while tests were green.
 | 9 | Ship: sync with main, re-check, squash merge, push | not started |
 | 10 | The face: plain language, restructured ticket, visual pass | not started |
 | S1 | Standalone spike: BA through the SDK from Node, no host | **passed 2026-09-03** |
-| S2 | Standalone shell: Electron main + renderer to parity | not started |
+| S2 | Standalone shell: Electron main + renderer to parity | **complete 2026-09-04** |
 | S3 | Cutover: delete `extension/`, no Nimbalyst reference outside `NOTICE` | not started |
 
 - Spec of record: `docs/spec/foreman-rev2.md` (amendments A1–A10)
@@ -192,6 +210,43 @@ extension/src/
                       commands/{ba,engineer,qa}.md
   styles/             tokens.css, board.css — all scoped to .foreman-root
 ```
+
+## Verified live for S2 (2026-09-04)
+
+Every row below was watched in the running app on `~/foreman-demo`, driven
+through CDP, with main's log as the record. All sessions reported
+`auth=none`, `mcp=foreman:connected` only, `plugins=foreman`, and
+`model=claude-fable-5-1` (configured as `claude-fable-5-1[1m]` in
+`app/main/session/roles.ts`).
+
+| Check | Result |
+|---|---|
+| Board over IPC | Tickets rendered from the store through `foreman:call`; a ticket created in the intake dialog appeared in **under 1 s** via `foreman:changed` against a 15 s poll. |
+| BA from the window | Started by the intake dialog; the feed filled from the SDK stream; complete requirements in **62 s**; ticket at Dev with `PASS auto`. |
+| Intake → Review unattended | One click on `Create ticket`, then hands off: BA → Engineer → QA → Review in **5 min 13 s**, both gates PASS, `retry.attempt` 0. The autopilot in main started Engineer and QA. |
+| Forced QA FAIL | A FAIL report written through the store re-ran Engineer with `QA failed Foreman ticket FM-001 on attempt 1 of 3. Fix it.` **16 s** later (the backstop tick), then QA passed; Review at `attempt: 1`. |
+| Window closed mid-run | `window.close()` during the Engineer retry: zero pages on CDP, Electron alive, Engineer and QA finished, Review reached. `open -a Electron` fired `activate` and the window came back. |
+| `agent_type` for a main-thread agent | **Set**: `agent_type=foreman:qa` on every PreToolUse of a QA run. The guard's original branch fires; `FOREMAN_ROLE` in the spawn env is belt and braces. |
+| Denials | The plugin guard denied QA's `Bash` twice in one real run (`permission_denials` on the result, now logged as `denied: Bash, Bash`); QA still reported PASS with evidence. A `canUseTool` denial could **not** be forced by dropping `Glob` from QA: read-only natives are never permission-gated, so the allowlist does not reach them. The unit test stands for that path. |
+| Killed mid-run | A ticket reset by hand while an old instance was alive was grabbed by it, then the instance was killed: the ticket carried `run:` and the new instance refused to double-start — correct, and it would have waited out `STALE_RUN_MS`. Main now reaps such orphans at startup (`runs.reapOrphans`). |
+| Stalled rule | A QA run whose report was deleted by hand would not restart until `updated` was newer than the run's `ended_at`. That is `transitions.stalled` doing its job; the skill records the fixture consequence. |
+| Tests | 388 → **506**: −6 that asserted the manifest, −21 `agentSession`, −4 `useAutopilot`, −4 transcript-reading; +vendored (65), +ipc/project/settings/roles/env/server/feed/runner/runs/autopilot. |
+
+Facts that shaped the code, verified against the installed packages:
+
+- The SDK is ESM-only and finds its binary via `import.meta.url`; main is
+  emitted as ESM (`out/main/index.js` under `type: module`) with the SDK
+  external. The preload is forced to CJS so the renderer stays sandboxed.
+- `ipcMain.handle` rejections arrive wrapped, so `foreman:call` carries an
+  `{ ok, value | error }` envelope and the preload rethrows.
+- The user's `~/.claude/settings.json` theme and model are not read; the
+  `--nim-*` palette lives in `app/renderer/styles/theme.css`.
+- electron-vite's dev pipe dropped main's console lines after startup once;
+  main also writes `~/Library/Application Support/foreman/foreman.log`.
+
+Not exercised: packaging is Task 9 of the plan (below if done); Cmd-Q while a
+run is in flight (the run's process dies with the app; the reap covers the
+record on next start).
 
 ## Verified live for S1 (2026-09-03)
 

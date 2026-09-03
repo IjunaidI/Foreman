@@ -1,138 +1,108 @@
 ---
 name: running-foreman
-description: Use when you need to see a Foreman change working in the real Electron app, screenshot the board, confirm the backend module started, or debug behaviour that passing tests do not reproduce.
+description: Use when you need to see a Foreman change working in the real Electron app, screenshot the board, watch a role run, or debug behaviour that passing tests do not reproduce.
 ---
 
 # Running Foreman
 
 ## Overview
 
-Foreman's tests run standalone, but the extension only proves itself inside
-Nimbalyst. Two of this project's worst bugs passed every test and failed on
-first open. **Green tests are not evidence the panel works.**
+Foreman is its own Electron app since S2 (2026-09-04). Its tests run
+standalone, but the app only proves itself running. Two of this project's worst
+bugs passed every test and failed on first open, and S2 found two more only by
+watching live runs. **Green tests are not evidence the board works.**
 
-This skill is the launch loop and the four traps that waste an hour each.
+This skill is the launch loop and the traps that waste an hour each.
 
 ## Quick reference
 
 ```bash
-nvm use 24                                    # 24 everywhere. npm 10/Node 22 fails to install.
+nvm use 24                                    # 24 for tooling; Electron ships its own Node
+cd ~/Documents/GitHub/Foreman
 
-# 1. Build both bundles (panel + backend module)
-cd ~/Documents/GitHub/nimbalyst/packages/extensions/foreman && npm run build
+# 1. Make sure nothing is already running (single-instance lock, see traps)
+pkill -f "electron-vite dev"; pkill -f "Electron.app/Contents/MacOS/Electron"
+until ! pgrep -f "MacOS/Electron" >/dev/null; do sleep 1; done
 
-# 2. Make sure nothing is already running
-pkill -f "electron-vite dev"
-until ! pgrep -f "nimbalyst/node_modules/electron" >/dev/null; do sleep 1; done
+# 2. Launch on the demo project — the env -u is mandatory, see traps
+FOREMAN_PROJECT=~/foreman-demo nohup env -u ELECTRON_RUN_AS_NODE npx electron-vite dev > /tmp/foreman-dev.log 2>&1 &
 
-# 3. Launch — the env -u is mandatory, see traps
-cd ~/Documents/GitHub/nimbalyst/packages/electron
-nohup env -u ELECTRON_RUN_AS_NODE npx electron-vite dev > /tmp/foreman-dev.log 2>&1 &
-
-# 4. Wait for the debugger, then drive it
-until curl -s --max-time 2 http://127.0.0.1:9222/json/list | grep -q Nimbalyst; do sleep 3; done
+# 3. Wait for the debugger, then drive it
+until curl -s --max-time 2 http://127.0.0.1:9222/json/list | grep -q '"title": "Foreman"'; do sleep 2; done
 node .claude/skills/running-foreman/cdp.mjs open-board /tmp/board.png
 ```
 
 Then **read the screenshot**. Do not infer the UI from the DOM query alone.
 
-## The four traps
+`cdp.mjs` takes `open-board [png]`, `eval <file.js> [png]`, `shot <png>`,
+`reload`. `eval` runs a JS file in the page and prints its result; the S2
+session's scripts (create a ticket through the intake dialog, press Run BA,
+close the window) are the shape to copy.
+
+## Where the evidence is
+
+- **Main's log**: `~/Library/Application Support/foreman/foreman.log`, also
+  echoed to the console. One line per run start, init (`model`, `auth`,
+  `mcp`, `plugins`), denial, and outcome. **Read this file, not
+  `/tmp/foreman-dev.log`**: electron-vite's pipe dropped main's lines after
+  startup once in S2 and the file did not.
+- **The store**: `<project>/.foreman/<id>/`. The ticket's `stage`, `gates`,
+  `run` (in flight) and `runs` (history) are the truth about the pipeline.
+- `FOREMAN_DIAG_HOOKS=1` adds a PreToolUse hook that logs `tool` and
+  `agent_type` for a run's first three calls.
+
+## The traps
 
 **`ELECTRON_RUN_AS_NODE=1` is set in VS Code terminals.** It makes the Electron
 binary run as plain Node, so the app dies at startup on `electron.app` being
-undefined, and `npx electron --version` reports the *Node* version. Always
-launch with `env -u ELECTRON_RUN_AS_NODE`.
+undefined. Always launch with `env -u ELECTRON_RUN_AS_NODE`.
 
-**Never start a new instance while the old one is shutting down.** The
-single-instance lock makes the new process exit immediately, leaving a window
-whose renderer is empty and a log ending in `app.exit(0)`. It looks exactly like
-the extension failed to load. Wait for the process to disappear first.
+**Never start a new instance while the old one is alive.** The single-instance
+lock makes the new process quit at once, and the old one keeps running with
+the old code. Kill and wait for the process to disappear first. `open -a
+Electron` does not start a second app; it fires `activate` on the running one,
+which is how to get a window back after closing it.
 
-**Manifest changes need a full restart**, not a reload. Panel and CSS changes
-only need `npm run build` plus a page reload.
+**Killing the app mid-run leaves `run:` on the ticket.** The next start reaps
+it (`runs.reapOrphans`), but an instance you did not kill will not, and the
+autopilot refuses to double-start a ticket that looks in flight. If a ticket
+you reset by hand never restarts, look for `run:` in its `ticket.md`.
 
-**The app hydrates slowly.** Clicking the gutter button before React mounts gets
-you a skeleton screenshot. Wait for the element, not a fixed delay — `cdp.mjs
-open-board` already does.
+**A role that ended with no evidence is "stalled" and will not restart** until
+the ticket's `updated` is newer than that run's `ended_at`. Deleting a report
+to re-run QA needs `updated` touched too.
 
-## Reading the result
+**The shell's `grep` is ugrep.** `\[` patterns silently match nothing; use
+`grep -F` for fixed strings.
 
-The board tells you where the failure is:
-
-| What you see | Means |
-|---|---|
-| No Foreman button in the gutter | Extension did not load. Check the manifest is valid JSON and `dist/index.js` exists. |
-| "Panel Error" with a stack | The panel component threw. Usually a host contract mismatch — see `verifying-host-contracts`. |
-| Red banner, "Backend tool not available to this extension" | The backend module is not running. Check `enablement.default` is `"disabled"` and `dist/backend.js` exists. |
-| Board renders, columns empty | No `.foreman/` in the open project, or every ticket is malformed. |
-| A chat sidebar appears inside the panel | `aiSupported` is not `false`. |
+**The first launch on a machine opens a folder dialog** and CDP cannot answer
+it. Always pass `FOREMAN_PROJECT` (or `--project`) when driving the app.
 
 ## Seeding tickets
 
-The board reads the project Nimbalyst has open, not the Foreman repo.
+The board reads the project the app was pointed at, not the Foreman repo.
+Tickets are written from Bash (the repo hook denies Write/Edit to `.foreman/`):
 
 ```bash
-cd <the open project>
+cd ~/foreman-demo
 mkdir -p .foreman/FM-001
 printf -- '---\nid: FM-001\ntitle: Test ticket\nstage: ba\ncreated: 2026-08-31T09:00:00.000Z\nupdated: 2026-08-31T09:00:00.000Z\ngates: {}\nretry:\n  attempt: 0\n  limit: 3\n---\n\nA summary.\n' > .foreman/FM-001/ticket.md
 ```
 
-**Delete these afterwards.** They land in someone's real repository.
+To start the demo clean: `cd ~/foreman-demo && git checkout . && rm -rf .foreman`.
+**Delete fixtures afterwards** if the project is not the demo.
 
 ## Common mistakes
 
-- Screenshotting without waiting, then concluding the extension is broken.
-- Trusting a DOM query over the picture. `data-gate-by="auto"` being present says
-  nothing about whether the stamp is legible.
-- Leaving `.foreman/` fixtures behind in a project that is not Foreman.
-- Rebuilding the panel but not the backend after touching `src/backend.ts` —
-  `npm run build` does both; `vite build` alone does not.
+- Screenshotting without waiting, then concluding the app is broken.
+- Trusting a DOM query over the picture.
+- Reading `/tmp/foreman-dev.log` for run lines instead of the file log.
+- Resetting a ticket by hand while an instance is running: it ticks within
+  15 s and may grab the run before you relaunch.
 
-## Headless: the roles without Electron
+## Headless: gone
 
-When the Nimbalyst checkout is TCC-restricted from your shell (`ls
-packages/electron` says `Operation not permitted`) you cannot launch the host,
-but you can still run BA, Engineer and QA against the **real store, rubric and
-guard**. `headless.mjs` serves `extension/dist/backend.js` over stdio MCP under
-the same server and tool names the host uses. First proven 2026-09-02 for
-Plan 7's live verification; three roles ran a ticket Intake → Review in about
-ninety seconds of agent time.
-
-```bash
-SKILL=~/Documents/GitHub/Foreman/.claude/skills/running-foreman
-WS=/path/to/a/sample/project            # outside ~/Documents if TCC is biting
-cd ~/Documents/GitHub/nimbalyst/packages/extensions/foreman && npm run build   # dist/backend.js
-node $SKILL/headless.mjs $WS seed "Update the README intro" "Say what this is in one sentence."
-
-cat > /tmp/foreman-mcp.json <<JSON
-{ "mcpServers": { "nimbalyst-foreman": { "command": "node", "args": ["$SKILL/headless.mjs", "$WS"] } } }
-JSON
-
-cd $WS && env -u CLAUDECODE -u ANTHROPIC_MODEL command claude -p \
-  "Use the foreman:ba subagent to write requirements for Foreman ticket FM-001." \
-  --model sonnet \
-  --plugin-dir ~/Documents/GitHub/Foreman/extension/claude-plugin \
-  --mcp-config /tmp/foreman-mcp.json --strict-mcp-config \
-  --allowedTools "Task,Read,Grep,Glob,mcp__nimbalyst-foreman__foreman_list_tickets,mcp__nimbalyst-foreman__foreman_get_ticket,mcp__nimbalyst-foreman__foreman_write_requirements,mcp__nimbalyst-foreman__foreman_ask_question" \
-  --output-format json
-```
-
-For Engineer add `Edit,Write,Bash` and `foreman_write_impl_notes`; for QA add
-`Write,Bash` and `foreman_write_test_report`. The allowlist grants; the agent's
-own `tools:` still narrows (see the BA memory note — an ungranted tool makes
-the role write nothing, which looks exactly like a held gate).
-
-Three traps, all hit on the first attempt:
-
-- **`claude` is a shell function** wrapping `claude-auto-retry`, which dies with
-  `open terminal failed` in a non-interactive shell. Use `command claude`.
-- **Pass `--model`.** A nested run inherits this session's default model, and an
-  older CLI refuses it with `does not support this model` and exits in three
-  seconds with a clean-looking JSON result. `--model sonnet` is fine for
-  rubric checks.
-- **The `--output-format json` result is the main session's, not the
-  subagent's.** Read the ticket files for what actually happened, and the
-  transcript under `~/.claude/projects/<escaped workspace>/` for which tools ran.
-
-What it cannot tell you: anything about the panel. The chip, the stamp, the
-modal are unit-tested and otherwise need the app.
+The extension-era `headless.mjs` (stdio MCP over the built backend module)
+served the Nimbalyst host's tool names and is deleted in S3. The app is the
+way to run a role now; `app/spike/run-ba.ts` is the S1 record of running one
+from a script, kept until S3 and not maintained.
