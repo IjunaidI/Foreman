@@ -1,8 +1,8 @@
 # Foreman — Status
 
 **Updated:** 2026-09-04
-**Branch:** `feat/s3-cutover`, ready to merge into `main` once the deletions
-below are run. **Nothing has ever been pushed**; `git push` is blocked by the
+**Branch:** `main`, S3 merged (`f62eade`); the deletions in step 2 below are
+the one S3 item left. **Nothing has ever been pushed**; `git push` is blocked by the
 auto-mode classifier in every agent session so far, so push from a terminal.
 **Phase:** **Foreman is its own Electron app**, and S3 has cut the last
 references to the old host. Next is Plan 8b (worktrees) on the new shell, then
