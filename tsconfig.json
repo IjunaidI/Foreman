@@ -19,7 +19,7 @@
     ]
   },
   "include": [
-    "extension/src",
+    "app",
     "vitest.setup.ts"
   ]
 }

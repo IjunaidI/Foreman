@@ -20,6 +20,6 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./vitest.setup.ts'],
-    include: ['extension/src/**/*.test.{ts,tsx}'],
+    include: ['app/**/*.test.{ts,tsx}'],
   },
 });

@@ -1,0 +1,835 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mkdtemp, rm, readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import {
+  listTickets, readTicket, createTicket, writeRequirements,
+  answerQuestion, setDesignGate, recallTicket, askQuestion,
+  writeImplNotes, writeTestReport, prepareRun, finishRun,
+} from './ticketStore';
+import { criterionHash } from './hash';
+import type { Assumption, Criterion } from '../../shared/ticketSchema';
+
+let root: string;
+
+beforeEach(async () => {
+  root = await mkdtemp(path.join(tmpdir(), 'foreman-'));
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+/**
+ * A ticket at FM-001 with requirements already written. Returns nothing — the
+ * suite's shared `root` is the store.
+ */
+async function seed(req: {
+  completeness: 'complete' | 'partial' | 'blocked';
+  criteria: Criterion[];
+}): Promise<void> {
+  await createTicket(root, { title: 'Add session export', summary: 'Export as markdown.' });
+  await writeRequirements(root, 'FM-001', {
+    completeness: req.completeness,
+    criteria: req.criteria,
+    questions: [],
+    assumptions: [],
+  });
+}
+
+describe('createTicket', () => {
+  it('creates a ticket directory with a spine and returns the id', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: 'Export a session.' });
+    expect(id).toMatch(/^FM-\d{3}$/);
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.title).toBe('Add export');
+    expect(rec.ticket.stage).toBe('intake');
+    expect(rec.summary.trim()).toBe('Export a session.');
+    expect(rec.requirements).toBeNull();
+  });
+
+  it('allocates sequential ids', async () => {
+    const a = await createTicket(root, { title: 'One', summary: '' });
+    const b = await createTicket(root, { title: 'Two', summary: '' });
+    expect(b).not.toBe(a);
+    expect(Number(b.slice(3))).toBeGreaterThan(Number(a.slice(3)));
+  });
+});
+
+describe('listTickets', () => {
+  it('returns an empty list when .foreman does not exist', async () => {
+    expect(await listTickets(root)).toEqual([]);
+  });
+
+  it('lists every ticket directory', async () => {
+    await createTicket(root, { title: 'One', summary: '' });
+    await createTicket(root, { title: 'Two', summary: '' });
+    const all = await listTickets(root);
+    expect(all).toHaveLength(2);
+    expect(all.map((t) => t.ticket.title).sort()).toEqual(['One', 'Two']);
+  });
+
+  it('reports a malformed ticket instead of throwing or dropping it', async () => {
+    await mkdir(path.join(root, '.foreman', 'FM-900'), { recursive: true });
+    await writeFile(path.join(root, '.foreman', 'FM-900', 'ticket.md'), 'no frontmatter here\n');
+    const all = await listTickets(root);
+    expect(all).toHaveLength(1);
+    expect(all[0].malformed?.file).toContain('ticket.md');
+    expect(all[0].malformed?.reason).toMatch(/frontmatter/i);
+  });
+});
+
+describe('writeRequirements', () => {
+  it('writes criteria and advances the ticket when BA asserts completeness', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'it exports', status: 'not_verified' }],
+      questions: [],
+      context: 'Some background.',
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.criteria).toHaveLength(1);
+    expect(rec.ticket.gates.design).toMatchObject({ verdict: 'PASS', by: 'auto' });
+    expect(rec.ticket.stage).toBe('dev');
+  });
+
+  it('holds the ticket at BA when a question is unanswered', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'it exports', status: 'not_verified' }],
+      questions: [{
+        id: 'Q-1', asked_by: 'ba', asked_at: '2026-08-30T09:00:00.000Z',
+        text: 'which format?', answer: null, answered_at: null,
+      }],
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.gates.design).toBeUndefined();
+    expect(rec.ticket.stage).toBe('ba');
+  });
+
+  it('holds the ticket when BA did not assert completeness', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, {
+      completeness: 'partial',
+      criteria: [{ id: 'AC-1', text: 'it exports', status: 'not_verified' }],
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.stage).toBe('ba');
+  });
+});
+
+describe('answerQuestion', () => {
+  it('records the answer and advances once the last one is answered', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'it exports', status: 'not_verified' }],
+      questions: [{
+        id: 'Q-1', asked_by: 'ba', asked_at: '2026-08-30T09:00:00.000Z',
+        text: 'which format?', answer: null, answered_at: null,
+      }],
+    });
+    await answerQuestion(root, id, 'Q-1', 'Markdown.');
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.questions[0].answer).toBe('Markdown.');
+    expect(rec.requirements?.questions[0].answered_at).toBeTruthy();
+    expect(rec.ticket.gates.design).toMatchObject({ verdict: 'PASS', by: 'auto' });
+    expect(rec.ticket.stage).toBe('dev');
+  });
+
+  it('rejects an unknown question id', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, {
+      completeness: 'partial',
+      criteria: [{ id: 'AC-1', text: 'x', status: 'not_verified' }],
+    });
+    await expect(answerQuestion(root, id, 'Q-9', 'nope')).rejects.toThrow(/Q-9/);
+  });
+});
+
+describe('setDesignGate and recallTicket', () => {
+  it('records a human approval distinctly from an auto one', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await setDesignGate(root, id, 'PASS');
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.gates.design).toMatchObject({ verdict: 'PASS', by: 'human' });
+  });
+
+  it('requires a reason for a waiver', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await expect(setDesignGate(root, id, 'WAIVED')).rejects.toThrow(/reason/i);
+    await setDesignGate(root, id, 'WAIVED', 'Spike only.');
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.gates.design?.reason).toBe('Spike only.');
+  });
+
+  it('recall returns an advanced ticket to BA and records the reason', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'it exports', status: 'not_verified' }],
+    });
+    expect((await readTicket(root, id)).ticket.stage).toBe('dev');
+
+    await recallTicket(root, id, 'Wrong scope.');
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.stage).toBe('ba');
+    expect(rec.ticket.gates.design).toBeUndefined();
+    expect(rec.requirements?.completeness).toBe('partial');
+  });
+});
+
+describe('write safety', () => {
+  it('preserves unknown frontmatter keys across a write', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    const file = path.join(root, '.foreman', id, 'ticket.md');
+    const original = await readFile(file, 'utf8');
+    await writeFile(file, original.replace('id:', 'experimental_field: keep-me\nid:'));
+
+    await setDesignGate(root, id, 'PASS');
+    const after = await readFile(file, 'utf8');
+    expect(after).toContain('experimental_field: keep-me');
+  });
+
+  it('leaves no temp files behind', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await setDesignGate(root, id, 'PASS');
+    const entries = await readdir(path.join(root, '.foreman', id));
+    expect(entries.filter((e) => e.includes('.tmp'))).toEqual([]);
+  });
+});
+
+describe('assumptions and askQuestion', () => {
+  it('preserves recorded assumptions when a later write does not mention them', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await writeRequirements(root, id, {
+      completeness: 'partial',
+      criteria: [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' }],
+      assumptions: [{ id: 'A-1', text: 'UTF-8', basis: 'every writer in src/store' }],
+    });
+    // A re-run that only revises criteria must not erase the audit trail.
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'exports a .md file', status: 'not_verified' }],
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.assumptions).toHaveLength(1);
+    expect(rec.requirements?.assumptions[0].basis).toBe('every writer in src/store');
+  });
+
+  it('fills in a missing assumption id rather than rendering a blank one', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' }],
+      assumptions: [{ text: 'UTF-8', basis: 'convention' } as unknown as Assumption],
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.assumptions[0].id).toBe('A-1');
+  });
+
+  it('advances a ticket whose requirements carry assumptions but no questions', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' }],
+      assumptions: [{ id: 'A-1', text: 'UTF-8', basis: 'convention' }],
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.stage).toBe('dev');
+    expect(rec.ticket.gates.design?.by).toBe('auto');
+  });
+
+  it('asks a question, which holds the ticket at BA', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await writeRequirements(root, id, {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' }],
+    });
+    const qid = await askQuestion(root, id, 'One file per session or per day?');
+    expect(qid).toBe('Q-1');
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.questions[0].answer).toBeNull();
+    expect(rec.requirements?.questions[0].asked_by).toBe('ba');
+    expect(rec.ticket.stage).toBe('ba');
+  });
+
+  it('numbers a second question from the highest existing id, not the array length', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await writeRequirements(root, id, {
+      completeness: 'partial',
+      criteria: [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' }],
+      questions: [{
+        id: 'Q-7', asked_by: 'ba', asked_at: '', text: 'earlier',
+        answer: 'yes', answered_at: '',
+      }],
+    });
+    expect(await askQuestion(root, id, 'another')).toBe('Q-8');
+  });
+
+  it('creates requirements when BA asks before writing any', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await askQuestion(root, id, 'What is this for?');
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.questions).toHaveLength(1);
+    expect(rec.ticket.stage).toBe('ba');
+  });
+
+  it('refuses an empty question', async () => {
+    const id = await createTicket(root, { title: 'Export', summary: 'x' });
+    await expect(askQuestion(root, id, '   ')).rejects.toThrow(/text/i);
+  });
+});
+
+describe('a ticket directory with no ticket.md', () => {
+  // Found live: one such directory threw ENOENT out of listTickets and took
+  // the whole board down with an error banner. Plan 2's invariant is that a
+  // ticket which cannot be read is shown as malformed, never dropped and
+  // never fatal — that covered a parse failure but not a missing spine.
+  it('is reported as malformed rather than throwing', async () => {
+    const dir = path.join(root, '.foreman', 'FM-009');
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 'requirements.md'), '---\ncompleteness: partial\n---\n', 'utf8');
+
+    const rec = await readTicket(root, 'FM-009');
+    expect(rec.malformed?.file).toContain('ticket.md');
+    expect(rec.ticket.id).toBe('FM-009');
+  });
+
+  it('still errors on an id that names no directory at all', async () => {
+    // Distinct case: the ticket does not exist, so get_ticket must fail rather
+    // than hand back an empty card that looks like a real but broken ticket.
+    await expect(readTicket(root, 'FM-404')).rejects.toThrow();
+  });
+
+  it('does not stop the other tickets from listing', async () => {
+    await createTicket(root, { title: 'A real one', summary: '' });
+    const dir = path.join(root, '.foreman', 'FM-009');
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 'requirements.md'), '---\ncompleteness: partial\n---\n', 'utf8');
+
+    const all = await listTickets(root);
+    expect(all).toHaveLength(2);
+    expect(all.filter((r) => !r.malformed)).toHaveLength(1);
+  });
+});
+
+describe('writeImplNotes', () => {
+  it('moves an approved ticket from Dev to QA', async () => {
+    await seed({ completeness: 'complete', criteria: [
+      { id: 'AC-1', text: 'exports a .md file', status: 'not_verified' },
+    ] });
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'], notes: 'Added the exporter.' });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.stage).toBe('qa');
+    expect(rec.implNotes?.covers).toEqual(['AC-1']);
+  });
+
+  it('refuses notes that cover nothing', async () => {
+    await seed({ completeness: 'complete', criteria: [
+      { id: 'AC-1', text: 'exports a .md file', status: 'not_verified' },
+    ] });
+    await expect(writeImplNotes(root, 'FM-001', { covers: [] }))
+      .rejects.toThrow(/must name the criteria/i);
+  });
+
+  // An Engineer cannot claim to have built something nobody specified.
+  it('refuses a criterion id that does not exist', async () => {
+    await seed({ completeness: 'complete', criteria: [
+      { id: 'AC-1', text: 'exports a .md file', status: 'not_verified' },
+    ] });
+    await expect(writeImplNotes(root, 'FM-001', { covers: ['AC-1', 'AC-7'] }))
+      .rejects.toThrow(/AC-7/);
+  });
+
+  it('does not move a ticket whose design gate has not passed', async () => {
+    await seed({ completeness: 'partial', criteria: [
+      { id: 'AC-1', text: 'exports a .md file', status: 'not_verified' },
+    ] });
+    await expect(writeImplNotes(root, 'FM-001', { covers: ['AC-1'] }))
+      .rejects.toThrow(/design gate/i);
+  });
+});
+
+describe('writeTestReport', () => {
+  const criteria: Criterion[] = [
+    { id: 'AC-1', text: 'exports a .md file', status: 'not_verified' },
+    { id: 'AC-2', text: 'a cancelled export leaves no file', status: 'not_verified' },
+  ];
+
+  async function seedAtQA() {
+    await seed({ completeness: 'complete', criteria });
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1', 'AC-2'] });
+  }
+
+  it('stamps a passing verdict and moves the ticket to Review', async () => {
+    await seedAtQA();
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'PASS',
+      command: 'npm run test:run',
+      results: [
+        { id: 'AC-1', status: 'verified', evidence: 'export.test.ts writes the file' },
+        { id: 'AC-2', status: 'verified', evidence: 'export.test.ts asserts no partial' },
+      ],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.gates.verdict).toMatchObject({ verdict: 'PASS', by: 'qa' });
+    expect(rec.ticket.stage).toBe('review');
+    expect(rec.testReport?.command).toBe('npm run test:run');
+  });
+
+  // The rule the whole task exists for.
+  it('downgrades a claimed PASS when a criterion has no result', async () => {
+    await seedAtQA();
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'PASS',
+      results: [{ id: 'AC-1', status: 'verified', evidence: 'export.test.ts' }],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.gates.verdict?.verdict).toBe('NOT_VERIFIED');
+    // An unverified verdict is a failed attempt: Engineer's turn, per the QA loop.
+    expect(rec.ticket.stage).toBe('dev');
+  });
+
+  it('keeps a claimed CONCERNS even when every result verified', async () => {
+    await seedAtQA();
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'CONCERNS',
+      results: [
+        { id: 'AC-1', status: 'verified', evidence: 'export.test.ts' },
+        { id: 'AC-2', status: 'verified', evidence: 'export.test.ts' },
+      ],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.gates.verdict?.verdict).toBe('CONCERNS');
+    // Everything passed; the concern is for a person to read at Review.
+    expect(rec.ticket.stage).toBe('review');
+  });
+
+  it('refuses a waiver from an agent', async () => {
+    await seedAtQA();
+    await expect(writeTestReport(root, 'FM-001', { verdict: 'WAIVED', results: [] }))
+      .rejects.toThrow(/only a person/i);
+  });
+
+  it('mirrors each result onto its criterion with the text it verified', async () => {
+    await seedAtQA();
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'PASS',
+      results: [
+        { id: 'AC-1', status: 'verified', evidence: 'export.test.ts' },
+        { id: 'AC-2', status: 'failed', evidence: 'leaves export.md.tmp behind' },
+      ],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    const [one, two] = rec.requirements!.criteria;
+    expect(one.status).toBe('verified');
+    expect(one.verified_text_hash).toBe(criterionHash(one.text));
+    expect(two.status).toBe('failed');
+  });
+
+  it('refuses a report on a ticket that has not been implemented', async () => {
+    await seed({ completeness: 'complete', criteria });
+    await expect(writeTestReport(root, 'FM-001', { verdict: 'PASS', results: [] }))
+      .rejects.toThrow(/no implementation/i);
+  });
+
+  it('clears the verdict gate on a recall, as well as the design gate', async () => {
+    await seedAtQA();
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'PASS',
+      results: [
+        { id: 'AC-1', status: 'verified', evidence: 'export.test.ts' },
+        { id: 'AC-2', status: 'verified', evidence: 'export.test.ts' },
+      ],
+    });
+    expect((await readTicket(root, 'FM-001')).ticket.stage).toBe('review');
+
+    await recallTicket(root, 'FM-001', 'the export format changed');
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.gates.verdict).toBeUndefined();
+    expect(rec.ticket.stage).toBe('ba');
+  });
+});
+
+describe('criteria and questions arrive in whatever shape the agent sent', () => {
+  // Observed live 2026-09-01: BA wrote 26 criteria as plain strings, because
+  // nothing declared the shape. Every id was undefined, so the modal rendered
+  // 26 blank rows, writeImplNotes rejected every `covers` id, and QA could
+  // never match a result to a criterion. The ticket was unworkable at Dev.
+  it('turns a bare string criterion into a usable one', async () => {
+    await createTicket(root, { title: 'update readme', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: ['README names all three exams', 'the gate lists four commands'] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.requirements!.criteria).toEqual([
+      { id: 'AC-1', text: 'README names all three exams', status: 'not_verified' },
+      { id: 'AC-2', text: 'the gate lists four commands', status: 'not_verified' },
+    ]);
+  });
+
+  it('keeps ids the agent did supply, and fills only the gaps', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [
+        { id: 'AC-7', text: 'already numbered', status: 'not_verified' },
+        { text: 'not numbered' },
+      ] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    const ids = (await readTicket(root, 'FM-001')).requirements!.criteria.map((c) => c.id);
+    expect(ids).toEqual(['AC-7', 'AC-8']);
+  });
+
+  it('preserves unknown keys on a criterion', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{ text: 'a thing', given: 'some state' }] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    const [c] = (await readTicket(root, 'FM-001')).requirements!.criteria;
+    expect((c as Record<string, unknown>).given).toBe('some state');
+  });
+
+  it('drops an entry with no text rather than showing a blank row', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{ text: 'a real one' }, {}, { text: '   ' }] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    expect((await readTicket(root, 'FM-001')).requirements!.criteria).toHaveLength(1);
+  });
+
+  // A criterion with no text is not a criterion, so a whole array of them is
+  // no criteria at all — and that holds the gate rather than advancing on junk.
+  it('holds the gate when nothing in the array was usable', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{}, { text: '  ' }] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.stage).toBe('ba');
+    expect(rec.ticket.gates.design).toBeUndefined();
+  });
+
+  it('turns a bare string question into one that holds the gate', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'a thing', status: 'not_verified' }],
+      questions: ['which format?'] as never,
+      assumptions: [],
+    });
+
+    const rec = await readTicket(root, 'FM-001');
+    const [q] = rec.requirements!.questions;
+    expect(q).toMatchObject({ id: 'Q-1', text: 'which format?', answer: null });
+    expect(rec.ticket.stage).toBe('ba');
+  });
+
+  it('lets a normalised criterion carry impl notes, which the raw shape could not', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: ['the one thing'] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'] });
+    expect((await readTicket(root, 'FM-001')).ticket.stage).toBe('qa');
+  });
+});
+
+describe('id assignment across a whole array', () => {
+  // Found by an Engineer session blocked on FM-001: twelve assumptions all
+  // carried the id A-1. `nextId(merged.slice(0, i), 'A')` read the *raw input*
+  // prefix rather than the ids already assigned, so with nothing arriving
+  // pre-numbered every entry saw an empty prefix and got A-1.
+  it('numbers every assumption distinctly when none arrive with an id', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'a thing', status: 'not_verified' }],
+      questions: [],
+      assumptions: [
+        { text: 'one', basis: 'b1' },
+        { text: 'two', basis: 'b2' },
+        { text: 'three', basis: 'b3' },
+      ] as never,
+    });
+
+    const ids = (await readTicket(root, 'FM-001')).requirements!.assumptions.map((a) => a.id);
+    expect(ids).toEqual(['A-1', 'A-2', 'A-3']);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it('numbers around the ids that were supplied', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: [{ id: 'AC-1', text: 'a thing', status: 'not_verified' }],
+      questions: [],
+      assumptions: [
+        { text: 'one', basis: 'b1' },
+        { id: 'A-9', text: 'nine', basis: 'b2' },
+        { text: 'after nine', basis: 'b3' },
+      ] as never,
+    });
+
+    const ids = (await readTicket(root, 'FM-001')).requirements!.assumptions.map((a) => a.id);
+    expect(ids).toEqual(['A-1', 'A-9', 'A-10']);
+  });
+
+  it('numbers every criterion distinctly too', async () => {
+    await createTicket(root, { title: 'x', summary: '' });
+    await writeRequirements(root, 'FM-001', {
+      completeness: 'complete',
+      criteria: ['one', 'two', 'three'] as never,
+      questions: [],
+      assumptions: [],
+    });
+
+    const ids = (await readTicket(root, 'FM-001')).requirements!.criteria.map((c) => c.id);
+    expect(ids).toEqual(['AC-1', 'AC-2', 'AC-3']);
+  });
+});
+
+describe('writeRequirements and effort', () => {
+  const ac = (n: number): Criterion[] =>
+    Array.from({ length: n }, (_, i) => ({ id: `AC-${i + 1}`, text: `criterion ${i + 1}`, status: 'not_verified' }));
+
+  it('records a declared effort that fits', async () => {
+    const id = await createTicket(root, { title: 'Fix the readme', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(2), effort: 'small' });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('small');
+    expect(rec.requirements?.effort_declared).toBeUndefined();
+  });
+
+  it('raises a declared effort the criteria do not fit, and keeps the declaration', async () => {
+    const id = await createTicket(root, { title: 'Fix the readme', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(5), effort: 'small' });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+    expect(rec.requirements?.effort_declared).toBe('small');
+  });
+
+  it('raises small on an open question', async () => {
+    const id = await createTicket(root, { title: 'Fix the readme', summary: '' });
+    await writeRequirements(root, id, {
+      completeness: 'partial',
+      criteria: ac(1),
+      effort: 'small',
+      questions: [{ id: 'Q-1', asked_by: 'ba', asked_at: '2026-09-02T09:00:00.000Z', text: 'Which readme?', answer: null, answered_at: null }],
+    });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+    expect(rec.requirements?.effort_declared).toBe('small');
+  });
+
+  it('reads an omitted effort as standard', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(1) });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+    expect(rec.requirements?.effort_declared).toBeUndefined();
+  });
+
+  it('reads an unrecognised effort as standard', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(1), effort: 'medium' });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+  });
+
+  it('re-resolves a re-run that omits effort from the declaration on disk', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(2), effort: 'small' });
+    // BA re-runs after a send-back and revises the criteria without restating the effort.
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(6) });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+    expect(rec.requirements?.effort_declared).toBe('small');
+  });
+
+  it('clears a stale mismatch when a re-run fits again', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(5), effort: 'small' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(2), effort: 'small' });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('small');
+    expect(rec.requirements?.effort_declared).toBeUndefined();
+  });
+
+  it('never lowers: full with one criterion stays full', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(1), effort: 'full' });
+    expect((await readTicket(root, id)).requirements?.effort).toBe('full');
+  });
+
+  it('defaults a legacy file with no effort field to standard on read', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await mkdir(path.join(root, '.foreman', id), { recursive: true });
+    await writeFile(
+      path.join(root, '.foreman', id, 'requirements.md'),
+      '---\ncompleteness: complete\ncriteria:\n  - id: AC-1\n    text: it exports\n    status: not_verified\nquestions: []\nassumptions: []\n---\n',
+      'utf8'
+    );
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('standard');
+  });
+
+  it('does not change whether the ticket advances', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: ac(12), effort: 'small' });
+    const rec = await readTicket(root, id);
+    expect(rec.requirements?.effort).toBe('full');
+    expect(rec.ticket.stage).toBe('dev');
+  });
+});
+
+describe('the QA loop', () => {
+  const criteria: Criterion[] = [{ id: 'AC-1', text: 'it exports', status: 'not_verified' }];
+  const pass = { id: 'AC-1', status: 'verified' as const, evidence: 'export.test.ts:4' };
+  const fail = { id: 'AC-1', status: 'failed' as const, evidence: 'export.test.ts:4 threw' };
+
+  async function implemented(): Promise<string> {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria, effort: 'small' });
+    await writeImplNotes(root, id, { covers: ['AC-1'], notes: 'built' });
+    return id;
+  }
+
+  it('stamps impl notes with when they were written', async () => {
+    const id = await implemented();
+    const rec = await readTicket(root, id);
+    expect(rec.implNotes?.written_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('counts an attempt on FAIL and sends the ticket back to Dev', async () => {
+    const id = await implemented();
+    await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.retry.attempt).toBe(1);
+    expect(rec.ticket.stage).toBe('dev');
+  });
+
+  it('counts an attempt on NOT_VERIFIED too', async () => {
+    const id = await implemented();
+    await writeTestReport(root, id, { verdict: 'PASS', results: [] });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.gates.verdict?.verdict).toBe('NOT_VERIFIED');
+    expect(rec.ticket.retry.attempt).toBe(1);
+    expect(rec.ticket.stage).toBe('dev');
+  });
+
+  it('does not count an attempt on PASS or CONCERNS', async () => {
+    const id = await implemented();
+    await writeTestReport(root, id, { verdict: 'CONCERNS', results: [pass] });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.retry.attempt).toBe(0);
+    expect(rec.ticket.stage).toBe('review');
+  });
+
+  it('returns to QA once Engineer writes new notes after a failure', async () => {
+    const id = await implemented();
+    await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
+    // The clock has to move: written_at must be strictly after the verdict's at.
+    await new Promise((r) => setTimeout(r, 5));
+    await writeImplNotes(root, id, { covers: ['AC-1'], notes: 'fixed' });
+    expect((await readTicket(root, id)).ticket.stage).toBe('qa');
+  });
+
+  it('holds at QA when the limit is reached', async () => {
+    const id = await implemented();
+    for (let i = 0; i < 3; i++) {
+      await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
+      await new Promise((r) => setTimeout(r, 5));
+      await writeImplNotes(root, id, { covers: ['AC-1'], notes: `try ${i}` });
+    }
+    await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.retry.attempt).toBe(4);
+    expect(rec.ticket.stage).toBe('qa');
+  });
+
+  it('resets the attempt count when a person sends the ticket back to BA', async () => {
+    const id = await implemented();
+    await writeTestReport(root, id, { verdict: 'FAIL', results: [fail] });
+    await recallTicket(root, id, 'criteria were wrong');
+    expect((await readTicket(root, id)).ticket.retry.attempt).toBe(0);
+  });
+});
+
+describe('prepareRun and finishRun', () => {
+  it('records the run in flight without touching updated', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    const before = (await readTicket(root, id)).ticket.updated;
+    const { cwd } = await prepareRun(root, id, 'ba');
+    const rec = await readTicket(root, id);
+    expect(cwd).toBe(root);
+    expect(rec.ticket.run).toMatchObject({ role: 'ba' });
+    expect(rec.ticket.run?.started_at).toMatch(/^\d{4}-/);
+    expect(rec.ticket.updated).toBe(before);
+  });
+
+  it('moves the run into history on finish, with the session id, without touching updated', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    const before = (await readTicket(root, id)).ticket.updated;
+    await prepareRun(root, id, 'engineer');
+    await finishRun(root, id, 'sess-9');
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.run).toBeUndefined();
+    expect(rec.ticket.runs).toHaveLength(1);
+    expect(rec.ticket.runs?.[0]).toMatchObject({ role: 'engineer', session_id: 'sess-9' });
+    expect(rec.ticket.runs?.[0].ended_at).toMatch(/^\d{4}-/);
+    expect(rec.ticket.updated).toBe(before);
+  });
+
+  it('finishes cleanly when nothing was in flight', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await expect(finishRun(root, id)).resolves.toBeUndefined();
+    expect((await readTicket(root, id)).ticket.runs ?? []).toHaveLength(0);
+  });
+
+  it('keeps only the last twenty runs', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    for (let i = 0; i < 22; i++) {
+      await prepareRun(root, id, 'qa');
+      await finishRun(root, id, `s${i}`);
+    }
+    const runs = (await readTicket(root, id)).ticket.runs ?? [];
+    expect(runs).toHaveLength(20);
+    expect(runs[19].session_id).toBe('s21');
+  });
+
+  it('rejects a role it does not know', async () => {
+    const id = await createTicket(root, { title: 'Add export', summary: '' });
+    await expect(prepareRun(root, id, 'tester' as never)).rejects.toThrow(/role/);
+  });
+});

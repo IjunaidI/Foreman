@@ -11,7 +11,7 @@
 const [, , cmd, arg1, arg2] = process.argv;
 
 const list = await (await fetch('http://127.0.0.1:9222/json/list')).json();
-const page = list.find((t) => t.type === 'page' && t.title === 'Nimbalyst');
+const page = list.find((t) => t.type === 'page' && t.title === 'Foreman');
 if (!page) {
   console.error('Nimbalyst page not found. Is the app running with CDP on 9222?');
   process.exit(1);

@@ -37,14 +37,14 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import {
   listTickets, readTicket, createTicket, writeRequirements, askQuestion,
-} from '../../extension/src/store/ticketStore';
-import type { Criterion, Assumption, Question } from '../../extension/src/store/ticketSchema';
+} from '../main/store/ticketStore';
+import type { Criterion, Assumption, Question } from '../shared/ticketSchema';
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../..');
-const PLUGIN_DIR = path.join(repoRoot, 'extension/claude-plugin');
+const PLUGIN_DIR = path.join(repoRoot, 'app/claude-plugin');
 
 // ---------------------------------------------------------------- arguments
 
