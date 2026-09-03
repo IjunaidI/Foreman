@@ -1,9 +1,9 @@
 /**
  * The environment a role's session is spawned with, and where its binary and
- * plugin live. The rules Nimbalyst learned the expensive way, re-expressed:
+ * plugin live. The rules, each learned the expensive way by someone:
  *
  * - API keys are stripped from every source. A key overrides the subscription
- *   and bills per token; a .env key once cost a Nimbalyst user $100+.
+ *   and bills per token; a .env key once cost a Claude Code user $100+.
  * - PATH comes from the login shell. A GUI app starts with launchd's PATH, and
  *   an agent then cannot find git or npm.
  * - `CLAUDE_CODE_ENTRYPOINT=cli`: `sdk-ts` traffic is classed third-party and

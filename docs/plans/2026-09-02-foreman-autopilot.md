@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, React 18, vitest + Testing Library (fake timers for polling), plain markdown agent files.
 
-**Spec:** `docs/superpowers/specs/2026-09-02-foreman-autopilot-design.md` — Plan 8a is everything except the "Worktrees (Plan 8b)" section. Host facts it relies on: `docs/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md`.
+**Spec:** `docs/specs/2026-09-02-foreman-autopilot-design.md` — Plan 8a is everything except the "Worktrees (Plan 8b)" section. Host facts it relies on: `docs/archive/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md`.
 
 ## Global Constraints
 
@@ -1763,7 +1763,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 - Test: `extension/src/backend.test.ts`
 
 **Interfaces:**
-- Consumes: the transcript layout in `docs/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md`; `RunRecord` (Task 1).
+- Consumes: the transcript layout in `docs/archive/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md`; `RunRecord` (Task 1).
 - Produces:
   ```ts
   export interface RunEvent { at: string; kind: 'text' | 'tool'; summary: string }
@@ -1956,7 +1956,7 @@ import type { RoleId } from '../board/types';
  * The live feed's source: the transcript the Claude CLI writes for every
  * session Foreman starts. Nothing the agent does is needed; this reads what
  * is already on disk. Layout and naming are from
- * docs/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md — the
+ * docs/archive/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md — the
  * delegating session is in `<id>.jsonl` and the role's real work is in
  * `<id>/subagents/*.jsonl` beside it.
  */
@@ -2557,7 +2557,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 **Files:**
 - Modify: `extension/claude-plugin/agents/engineer.md`
-- Modify: `STATUS.md`, `docs/superpowers/specs/2026-09-02-foreman-autopilot-design.md`
+- Modify: `STATUS.md`, `docs/specs/2026-09-02-foreman-autopilot-design.md`
 
 - [ ] **Step 1: Engineer's re-run section**
 
@@ -2613,7 +2613,7 @@ Delete any ticket you created in a project that is not yours to leave it in.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add extension/claude-plugin/agents/engineer.md STATUS.md docs/superpowers/specs/2026-09-02-foreman-autopilot-design.md
+git add extension/claude-plugin/agents/engineer.md STATUS.md docs/specs/2026-09-02-foreman-autopilot-design.md
 git commit -m "docs: record Plan 8a complete and what was verified live
 
 Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"

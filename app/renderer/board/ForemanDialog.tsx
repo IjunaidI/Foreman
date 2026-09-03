@@ -18,8 +18,8 @@ const FOCUSABLE = [
  * The overlay shell for everything Foreman opens over the board.
  *
  * The scrim is absolutely positioned inside `.foreman-root`, never fixed to the
- * viewport: Nimbalyst's gutter and top bar stay visible and usable behind it.
- * That is both the no-reach-out rule and the more correct reading — a ticket
+ * viewport: the masthead stays visible and usable behind it. That was the
+ * extension-era no-reach-out rule and is still the correct reading — a ticket
  * belongs to Foreman's canvas, not to the window.
  */
 export function ForemanDialog({

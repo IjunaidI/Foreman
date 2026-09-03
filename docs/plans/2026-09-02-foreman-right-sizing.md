@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, React 18, vitest + Testing Library, plain markdown agent files in a Claude Code plugin.
 
-**Spec:** `docs/superpowers/specs/2026-09-02-foreman-right-sizing-design.md` — read it first. Amendments A11 and A12 in `docs/spec/foreman-rev2.md` are the reason it exists.
+**Spec:** `docs/specs/2026-09-02-foreman-right-sizing-design.md` — read it first. Amendments A11 and A12 in `docs/spec/foreman-rev2.md` are the reason it exists.
 
 ## Global Constraints
 
@@ -1173,7 +1173,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 **Files:**
 - Modify: `STATUS.md` — the plan table row for 7, and a new "Verified live for Plan 7" section
-- Modify: `docs/superpowers/specs/2026-09-02-foreman-right-sizing-design.md` — the `Status:` line
+- Modify: `docs/specs/2026-09-02-foreman-right-sizing-design.md` — the `Status:` line
 
 This task needs the running host. Read `.claude/skills/running-foreman/SKILL.md` first; it has the four traps that waste an hour each. The board reads the project Nimbalyst has open, not the Foreman repo.
 
@@ -1192,7 +1192,7 @@ A backend-module change is only picked up on restart; a reload is not enough. If
 
 - [ ] **Step 2: Confirm the new contract is live**
 
-Query the MCP endpoint the way `docs/host-contracts/2026-09-01-ba-session-tools.md` describes and confirm `foreman_write_requirements` lists an `effort` property. If it does not, the old build is loaded.
+Query the MCP endpoint the way `docs/archive/host-contracts/2026-09-01-ba-session-tools.md` describes and confirm `foreman_write_requirements` lists an `effort` property. If it does not, the old build is loaded.
 
 - [ ] **Step 3: Run BA on a one-line docs request**
 
@@ -1234,7 +1234,7 @@ Delete any ticket you created in a project that is not yours to leave it in.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add STATUS.md docs/superpowers/specs/2026-09-02-foreman-right-sizing-design.md
+git add STATUS.md docs/specs/2026-09-02-foreman-right-sizing-design.md
 git commit -m "docs: record Plan 7 complete and what was verified live
 
 Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"

@@ -93,7 +93,7 @@ renderer cutover is small and the seam survives as a settable bridge.
 
 ## Step 0 — before executing
 
-Copy this file to `docs/superpowers/plans/2026-09-04-foreman-standalone-shell.md`,
+Copy this file to `docs/plans/2026-09-04-foreman-standalone-shell.md`,
 commit it on a new branch `feat/standalone-shell` from `main`, and run
 `git log --oneline origin/main..HEAD` — the push from a terminal is still owed.
 

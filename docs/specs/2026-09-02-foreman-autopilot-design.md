@@ -7,7 +7,7 @@ QA-fail loop), under A11 (the default is unattended).
 **Amends:** `deriveStage` from `2026-08-29-foreman-store-and-design-gate-design.md`;
 the `TicketFile` and `ImplNotesFile` schemas; the Engineer and QA rubrics; the
 guard.
-**Host contracts it rests on:** `docs/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md`.
+**Host contracts it rests on:** `docs/archive/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md`.
 **Does not touch:** `gateDecision`, the design gate, `WITHHELD_FROM_AGENTS`'s
 meaning (it grows by two), effort sizing, any label a person reads (Plan 10).
 

@@ -19,7 +19,7 @@ this file, this file wins — updating them is part of the work below.
   escaping paths. Upstream main on 2026-09-03 still has no cwd on `sendPrompt`.
 - Upstream moved 149 commits in two weeks and we were 82 behind. The host
   already broke us once (`ExtensionStorage.get` is synchronous). The
-  `docs/host-contracts/` folder and the `verifying-host-contracts` skill are
+  `docs/archive/host-contracts/` folder and the `verifying-host-contracts` skill are
   the cost of staying, written down.
 - Plan 10 (the face) and A14 (plain language on every surface) cannot be done
   inside chrome we do not own.
@@ -93,7 +93,7 @@ git worktree add ../nimbalyst-latest origin/main
 
 Working style, unchanged: inline, no subagents, merge after each plan, friction
 is a defect. Plans are written docs in the shape of
-`docs/superpowers/plans/2026-09-02-foreman-autopilot.md` (numbered steps, each
+`docs/plans/2026-09-02-foreman-autopilot.md` (numbered steps, each
 with the test first, the exact command to run, and what its output must say).
 Superpowers is uninstalled; that shape is now described here, not by a skill.
 
@@ -168,7 +168,7 @@ One plan whose job is that nothing in the repo points at Nimbalyst except
 - `.claude/skills/running-foreman/SKILL.md`: rewrite for `npm run dev` in this
   repo. `.claude/skills/verifying-host-contracts/`: delete; its lesson (find
   the line, then read it) moves into `CLAUDE.md` as one sentence about the SDK.
-- `docs/host-contracts/` → `docs/archive/host-contracts/` with a one-line
+- `docs/archive/host-contracts/` → `docs/archive/host-contracts/` with a one-line
   README saying they described the extension era.
 - `docs/superpowers/{plans,specs}` → `docs/plans`, `docs/specs` with `git mv`;
   fix every link that names the old path.
@@ -184,7 +184,7 @@ One plan whose job is that nothing in the repo points at Nimbalyst except
 
 ### Then Plan 8b — worktrees, on the new shell
 
-Take the uncommitted `docs/superpowers/plans/2026-09-03-foreman-worktrees.md`
+Take the uncommitted `docs/plans/2026-09-03-foreman-worktrees.md`
 (commit it now so it is not lost). Its store and board sections survive. Its
 session section shrinks to "pass the worktree as `cwd`". Its guard section
 shrinks to defense in depth. Read Nimbalyst's `GitWorktreeService.ts` before

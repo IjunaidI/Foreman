@@ -4,7 +4,7 @@
 # Exists because this session once reported "typecheck clean" by reading the
 # exit code of `tail` rather than `tsc`. A hook cannot make that mistake.
 #
-# Only runs when something under app/ (or the dying extension/) actually
+# Only runs when something under app/ actually
 # changed, so ordinary conversation turns are not slowed down.
 set -uo pipefail
 
@@ -19,7 +19,7 @@ if printf '%s' "$payload" | grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*
 fi
 
 # Nothing to check unless app source moved.
-if [ -z "$(git status --porcelain -- app extension 2>/dev/null)" ]; then
+if [ -z "$(git status --porcelain -- app 2>/dev/null)" ]; then
   exit 0
 fi
 

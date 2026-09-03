@@ -8,13 +8,13 @@
 
 **Tech Stack:** TypeScript, React 19, Vitest + React Testing Library, Claude Code plugins (`agents/`, `hooks/`, `commands/`), MCP over the host's per-extension HTTP endpoint.
 
-**Spec:** `docs/spec/foreman-rev2.md` §4 steps 4–5 and the "Granted to agents" / "Withheld from agents" tables in `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`. Read `CLAUDE.md` first for the hard constraints, and read Plan 4 (`docs/superpowers/plans/2026-08-31-foreman-ba-headless-gate.md`) — every task shape here is borrowed from it.
+**Spec:** `docs/spec/foreman-rev2.md` §4 steps 4–5 and the "Granted to agents" / "Withheld from agents" tables in `docs/specs/2026-08-29-foreman-store-and-design-gate-design.md`. Read `CLAUDE.md` first for the hard constraints, and read Plan 4 (`docs/plans/2026-08-31-foreman-ba-headless-gate.md`) — every task shape here is borrowed from it.
 
 ## Global Constraints
 
 - **Never set `ANTHROPIC_API_KEY`** anywhere — not in code, config, `.env`, test fixtures, or shell.
 - **`provider` is always the literal `'claude-code'`.** The same enum accepts `'claude'`, the metered Anthropic API. A one-word slip bills per token. A test asserts the literal.
-- **Do not guess MCP tool names or subagent names.** They follow `mcp__nimbalyst-foreman__foreman_<tool>` and `foreman:<agent>`, both recorded in `docs/host-contracts/2026-09-01-ba-session-tools.md`. Both fail *silently* when guessed.
+- **Do not guess MCP tool names or subagent names.** They follow `mcp__nimbalyst-foreman__foreman_<tool>` and `foreman:<agent>`, both recorded in `docs/archive/host-contracts/2026-09-01-ba-session-tools.md`. Both fail *silently* when guessed.
 - **`NOT_VERIFIED` is a first-class verdict** (constraint 6). A criterion with no runnable assertion is never a silent pass — enforced in the store, not in a prompt.
 - **The backend module is the only writer** of `ticket.md`. Stage is derived, never commanded.
 - **No agent may call `answer_question`, `set_design_gate`, `recall_ticket`, or `advance_stage`.** `WITHHELD_FROM_AGENTS` in `backend.ts` is the single source of truth; the allowlists and the guard assert against it.
@@ -46,7 +46,7 @@ So a QA agent on Codex would see all eight Foreman tools — including `advance_
 ## File Structure
 
 ```
-docs/host-contracts/
+docs/archive/host-contracts/
   2026-09-01-codex-and-subagent-identity.md   NEW — Task 1's findings
 extension/
   claude-plugin/
@@ -92,7 +92,7 @@ STATUS.md                         + what Plan 4b shipped
 The one contract-discovery task, and it gates a design choice in Task 7. Do not skip it — this repo has already shipped one bug from inferring a host contract (`storage.get` was assumed async, is sync).
 
 **Files:**
-- Create: `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md`
+- Create: `docs/archive/host-contracts/2026-09-01-codex-and-subagent-identity.md`
 
 **Interfaces:**
 - Consumes: nothing.
@@ -168,7 +168,7 @@ Expected: a JSON object with at least `tool_name` and `tool_input`. **Record the
 
 - [ ] **Step 4: Write the contract doc**
 
-Create `docs/host-contracts/2026-09-01-codex-and-subagent-identity.md` with three sections: **Codex has none of Foreman's enforcement** (Step 1's output plus the four findings from "Decisions settled before this plan"), **The PreToolUse payload** (Step 3's verbatim key list), and **What this means for QA** — one of:
+Create `docs/archive/host-contracts/2026-09-01-codex-and-subagent-identity.md` with three sections: **Codex has none of Foreman's enforcement** (Step 1's output plus the four findings from "Decisions settled before this plan"), **The PreToolUse payload** (Step 3's verbatim key list), and **What this means for QA** — one of:
 
 - *Payload names the subagent:* the guard can scope QA's writes to test paths. Task 7 Step 6 adds that rule.
 - *Payload does not name the subagent:* it cannot. QA gets `Write` and `Bash` unscoped, and the residual risk — QA editing source until its own tests pass — is accepted and recorded in STATUS.
@@ -180,7 +180,7 @@ State which one you observed. Do not hedge.
 ```bash
 rm -rf "$PROBE" /tmp/foreman-hook-payload.json /tmp/probe-target.txt
 cd ~/Documents/GitHub/Foreman
-git add docs/host-contracts/2026-09-01-codex-and-subagent-identity.md
+git add docs/archive/host-contracts/2026-09-01-codex-and-subagent-identity.md
 git commit -m "docs: record why QA runs on claude-code and what a hook payload knows"
 ```
 
@@ -1567,7 +1567,7 @@ Then add the matcher in `extension/claude-plugin/hooks/hooks.json`, as a third e
 # agent_type, which the host sets to the namespaced agent name for a subagent
 # call and omits entirely for the main session — so this fires for exactly one
 # role and nothing else. Observed 2026-09-01, see
-# docs/host-contracts/2026-09-01-codex-and-subagent-identity.md.
+# docs/archive/host-contracts/2026-09-01-codex-and-subagent-identity.md.
 #
 # The path patterns are a convention, not a proof: a project that keeps tests
 # somewhere unusual will see a legitimate write denied. That is the safe
@@ -1789,7 +1789,7 @@ export type RoleId = 'ba' | 'engineer' | 'qa';
  * `name: qa` inside the `foreman` plugin registers as `foreman:qa`, and a bare
  * `qa` resolves to nothing. That failure is silent — the main session simply
  * does the work itself with every tool granted, and the board looks normal.
- * Observed 2026-09-01, see docs/host-contracts/2026-09-01-ba-session-tools.md.
+ * Observed 2026-09-01, see docs/archive/host-contracts/2026-09-01-ba-session-tools.md.
  */
 const ROLES: Record<RoleId, { agent: string; verb: string; label: string }> = {
   ba: { agent: 'foreman:ba', verb: 'write requirements for', label: 'BA' },
@@ -2337,7 +2337,7 @@ Tests are green and prove nothing about whether the plugin loads, the subagents 
 **Files:**
 - Modify: `STATUS.md`
 - Modify: `CLAUDE.md` (constraint 7's agent list)
-- Modify: `docs/host-contracts/2026-09-01-ba-session-tools.md`
+- Modify: `docs/archive/host-contracts/2026-09-01-ba-session-tools.md`
 
 - [ ] **Step 1: Build and launch**
 
@@ -2387,14 +2387,14 @@ Then deliberately break it: ask QA to report `PASS` while leaving one criterion 
 
 In `CLAUDE.md`, constraint 7 currently names only `extension/claude-plugin/agents/ba.md`. Add `engineer.md` and `qa.md`.
 
-In `docs/host-contracts/2026-09-01-ba-session-tools.md`, add `foreman_write_impl_notes` and `foreman_write_test_report` to the verbatim tool list and `foreman:engineer` / `foreman:qa` to the subagent list — but only the names you actually saw in Step 2.
+In `docs/archive/host-contracts/2026-09-01-ba-session-tools.md`, add `foreman_write_impl_notes` and `foreman_write_test_report` to the verbatim tool list and `foreman:engineer` / `foreman:qa` to the subagent list — but only the names you actually saw in Step 2.
 
 In `STATUS.md`: move Plan 4b to complete, record what Step 4 observed (including anything that surprised you), and state plainly which of these is true — *the guard can identify the calling subagent and QA's writes are scoped*, or *it cannot, and a QA that edits source until its own tests pass is not structurally prevented*. Do not soften whichever one it is.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add STATUS.md CLAUDE.md docs/host-contracts/
+git add STATUS.md CLAUDE.md docs/archive/host-contracts/
 git commit -m "docs: record Plan 4b complete and what was verified live"
 ```
 

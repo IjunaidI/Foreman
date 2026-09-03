@@ -3,7 +3,7 @@
 // the role subagents against the real store with no Electron host.
 //
 // Server name `nimbalyst-foreman` and tool names `foreman_<tool>` match what
-// the host serves — docs/host-contracts/2026-09-01-ba-session-tools.md — so the
+// the host serves — docs/archive/host-contracts/2026-09-01-ba-session-tools.md — so the
 // agents' `tools:` allowlists resolve unchanged. Same store, same rubric, same
 // guard. What it does NOT exercise: the panel. Chips and the modal still need
 // the app or their unit tests.

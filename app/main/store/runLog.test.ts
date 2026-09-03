@@ -36,11 +36,11 @@ describe('summarise', () => {
   });
 
   // Seen live: a non-technical reader was shown `ToolSearch` and
-  // `mcp__nimbalyst__update_session_meta`. Plumbing is hidden; another
+  // `mcp__other__update_session_meta`. Plumbing is hidden; another
   // server's tool is read as words.
   it('hides plumbing and reads an unknown MCP tool as words', () => {
     expect(summarise('ToolSearch', { query: 'x' }, WS)).toBeNull();
-    expect(summarise('mcp__nimbalyst__update_session_meta', {}, WS)).toBe('Update session meta');
+    expect(summarise('mcp__other__update_session_meta', {}, WS)).toBe('Update session meta');
   });
 });
 

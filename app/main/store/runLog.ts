@@ -37,7 +37,7 @@ const HIDDEN: ReadonlySet<string> = new Set(['ToolSearch']);
 /**
  * One tool call as a sentence a person would say, or null for plumbing. A
  * tool this does not know keeps its name; another server's MCP tool is read
- * as words, because `mcp__nimbalyst__update_session_meta` is not a sentence.
+ * as words, because `mcp__other__update_session_meta` is not a sentence.
  */
 export function summarise(name: string, input: Record<string, unknown>, base: string): string | null {
   if (HIDDEN.has(name)) return null;

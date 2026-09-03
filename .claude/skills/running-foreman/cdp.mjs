@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Drive the running Nimbalyst renderer over the Chrome DevTools Protocol.
+ * Drive the running Foreman window over the Chrome DevTools Protocol.
  * Dev mode exposes CDP on 127.0.0.1:9222.
  *
- *   node cdp.mjs open-board [out.png]   open the Foreman panel, wait for it, shoot
+ *   node cdp.mjs open-board [out.png]   wait for the board, then screenshot it
  *   node cdp.mjs eval <file.js> [png]   evaluate a JS file in the page
  *   node cdp.mjs shot <out.png>         screenshot whatever is on screen
  *   node cdp.mjs reload                 reload the renderer
@@ -13,7 +13,7 @@ const [, , cmd, arg1, arg2] = process.argv;
 const list = await (await fetch('http://127.0.0.1:9222/json/list')).json();
 const page = list.find((t) => t.type === 'page' && t.title === 'Foreman');
 if (!page) {
-  console.error('Nimbalyst page not found. Is the app running with CDP on 9222?');
+  console.error('Foreman page not found. Is the app running with CDP on 9222?');
   process.exit(1);
 }
 

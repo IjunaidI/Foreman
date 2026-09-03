@@ -92,6 +92,10 @@ ships Lexical, jotai, canvas, and a React UI kit, with React as a peer dep.
 
 ## A3. The memory spine already exists — reuse it
 
+**Superseded by A16 (2026-09-04).** `nimbalyst-memory` lived inside the host
+Foreman left. The typed handoffs are files in `.foreman/`; a retrieval layer
+over them is a later feature of Foreman's own, not a reuse.
+
 `packages/extensions/nimbalyst-memory` implements Rev 2 §6: chunker, indexer +
 watcher, pluggable embedders (local + OpenAI), facts store, hybrid retrieval, an
 MCP server, and a 12-file test suite. Its README states the engine has
@@ -242,7 +246,7 @@ explicit `completeness: complete` assertion from BA, and its absence holds the
 ticket. A human can override either way, and `recall_ticket` pulls back a
 ticket that already advanced.
 
-Full design: `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`
+Full design: `docs/specs/2026-08-29-foreman-store-and-design-gate-design.md`
 
 ---
 
@@ -293,7 +297,7 @@ Caps are enforced in the store, not only in the prompt (the lesson of the two
 shape bugs): a declared effort that the criteria count does not fit is raised to
 the smallest that does, so the label on the card is always honest.
 
-Design: `docs/superpowers/specs/2026-09-02-foreman-right-sizing-design.md` (Plan 7).
+Design: `docs/specs/2026-09-02-foreman-right-sizing-design.md` (Plan 7).
 
 ## A13. A worktree per ticket, and the pipeline ends with a ship
 
@@ -345,3 +349,37 @@ Plan 10 (the face) gets its own design, with visual directions to choose from.
 7 Right-sizing → 8 Autopilot on worktrees → 9 Ship → 10 The face. Plan 7 is
 first because it is small and makes every later live run shorter; Plan 10 is
 last because it restyles surfaces the other three create.
+
+## A16. Foreman is its own desktop app
+
+**Supersedes A1, A2, A5, A6, A8, A9, and the "host" language in A13.
+Decided 2026-09-03, cut over 2026-09-04.**
+
+Foreman ran for a week as a panel inside the Nimbalyst editor. It consumed six
+host calls and sixty lines of contract, and every workaround in the Plan 8
+designs came from a host limit: no working directory on a session, no way for
+the backend to start one, no way to tell an agent caller from a panel caller,
+a feed that tailed transcripts because the stream was not exposed. Upstream
+moved faster than Foreman and broke it once. A14 asks for plain language on
+every surface, and the surfaces that mattered most were chrome Foreman did
+not own. So Foreman is an Electron app of its own.
+
+- **What changed.** Electron main owns the store, the runs, the session
+  runner, and the autopilot, and outlives the window. A role runs as the
+  session's main-thread agent through the Claude Agent SDK, with the worktree
+  as `cwd`. Each role gets an in-process MCP server built from its own tool
+  list, so the withheld tools are never constructed rather than denied. The
+  feed reads the SDK stream. The board talks to main over a typed IPC surface.
+- **What did not.** The store, the decisions, the board, the styles, the roles
+  plugin and its guard, every test, every spec and plan, and every rule in
+  A10–A15. The tool names changed once (`mcp__foreman__<tool>`) and the plugin
+  changed with them.
+- **What was kept from the host.** Eight helper files under
+  `app/main/session/vendor/`, copied under MIT and listed in `NOTICE`, which
+  hold the environment rules a Max login needs. Foreman maintains them now.
+- **What this costs.** No collaboration, remote or mobile surface; those were
+  a client for the host's relay and never Foreman's. A read-only remote board
+  over `.foreman/` is a later, small feature. Signing and notarising the app
+  is Plan 9's.
+
+The only upstream after this is the SDK, pinned exactly and bumped on purpose.

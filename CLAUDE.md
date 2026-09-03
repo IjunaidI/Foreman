@@ -1,99 +1,109 @@
 # Foreman
 
-Desktop tool that drives Claude Code, on a Max subscription, through a gated
-**BA → Engineer → QA** pipeline with a shared memory layer carrying context
-between agent sessions.
+Desktop app that drives Claude Code, on a Max subscription, through a gated
+**BA → Engineer → QA** pipeline. Its own Electron app since 2026-09-04; before
+that it was an extension of the Nimbalyst editor, and `NOTICE` records what was
+kept from that under MIT.
 
 **Who it is for (Rev 3, 2026-09-02):** a non-technical person building something
 solid by describing what they want and watching it move through Planning,
 Building and Checking. The default path from request to shipped code is
-unattended. See spec amendments A11–A15 before adding any human step.
-
-## What Foreman is, structurally
-
-Foreman is a **private, closed-source Nimbalyst extension** (`com.foreman`).
-It is not a fork. Nimbalyst is MIT; Foreman ships a `NOTICE` preserving that.
-
-The extension owns its content area and its colors. It does not own the host
-title bar, navigation gutter, or window frame — that ceiling is accepted and
-designed around, not fought.
+unattended. See spec amendments A11–A16 before adding any human step.
 
 ## Hard constraints — violating any of these breaks something real
 
 1. **Never set `ANTHROPIC_API_KEY`.** Not in code, config, `.env`, test
    fixtures, or shell. It overrides the subscription and bills per token.
-   Upstream strips it in `sdkOptionsBuilder.ts:373-375`; do not reintroduce it.
-2. **The board panel declares `aiSupported: false`.** Setting it true makes the
-   host force its own 400px `ChatSidebar` *inside* Foreman's region.
-   `aiTools` is a separate top-level contribution and works without it.
-3. **Every CSS selector is scoped under `.foreman-root`.** There is no shadow
-   DOM, so reach-out CSS would work — and would break on upstream refactors and
-   destroy the escalation path. Never style host chrome.
-4. **Theme overrides use only the 20 supported keys.** Anything else is silently
-   dropped: `bg, bg-secondary, bg-tertiary, bg-hover, bg-selected, bg-active,
-   text, text-muted, text-faint, text-disabled, border, border-focus, primary,
-   primary-hover, link, link-hover, success, warning, error, info`.
-5. **Pipeline logic stays out of components.** Domain lives in `board/types.ts`,
-   `board/stages.ts`, `board/transitions.ts` — pure, tested, no host imports.
-   This is what ports unchanged if Foreman ever escalates to its own app.
+   `app/main/session/env.ts` strips it (and `OPENAI_API_KEY`) from the process
+   env, the login-shell env, and the settings env before every spawn, and the
+   runner refuses to start if one survives. Do not weaken that.
+2. **The spawn env is the contract with the Max login.** Every session gets
+   `CLAUDE_CODE_ENTRYPOINT=cli` (anything else is classed third-party and
+   throttled first), the login shell's `PATH` (a GUI app starts without git or
+   npm), an explicitly resolved SDK binary (asar cannot find it), and the MCP
+   idle watchdog off (our server is in-process). All of it lives in `env.ts`;
+   change it there and nowhere else.
+3. **The SDK is the only upstream, pinned exactly.** `@anthropic-ai/claude-agent-sdk`
+   is pinned to one version in `package.json` and bumped deliberately, never by
+   `^`. When it is bumped, diff `app/main/session/vendor/` against the helper
+   folder in `~/Documents/GitHub/nimbalyst-latest` (the command is in the
+   vendor `README.md`) because those files encode what the SDK does not say.
+   The SDK gives you signatures but not behaviour: find the line, then read it,
+   and when the runtime disagrees with the type, the runtime wins.
+4. **Per-role MCP servers are the tool boundary.** A role's session is built
+   from its row in `app/main/session/roles.ts`: an in-process MCP server that
+   exposes only that role's store tools, `allowedTools` granting exactly those
+   plus its natives, `strictMcpConfig: true` so the person's own MCP servers
+   never mount, and `canUseTool` denying everything else so an unattended run
+   never waits on a person. The four tools in `WITHHELD_FROM_AGENTS` are not
+   withheld by a check; they are never constructed into any role's server. The
+   `PreToolUse` guard in `app/claude-plugin/hooks/guard-store.sh` is defense in
+   depth behind that, not the boundary.
+5. **Pipeline logic stays out of components.** Domain lives in `app/shared/`
+   (`types.ts`, `stages.ts`, `transitions.ts`, `autopilot.ts`, `ticketSchema.ts`)
+   — pure, tested, no Electron imports. Main and the renderer both import it.
 6. **`NOT_VERIFIED` is a first-class `GateVerdict`.** A criterion with no
-   runnable assertion is never a silent pass. Enforced in the type system.
-7. **Registration is not a security boundary.** `callBackendTool` reaches only
-   tools registered via `registerMcpTools`, so every tool must be registered and
-   anything the panel can call an agent can call. The four tools in
-   `WITHHELD_FROM_AGENTS` are withheld by the `tools:` allowlists in
-   `extension/claude-plugin/agents/{ba,engineer,qa}.md` and by the `PreToolUse`
-   guard beside them. **Both now exist and were verified live on 2026-09-01**: a session
-   denied `set_design_gate` even when the tool was explicitly granted via
-   `--allowedTools`. The backend module cannot distinguish a panel caller from
-   an agent caller — `handleBackendTool` passes no caller identity — so there is
-   no module-side check to add; do not propose one.
-8. **Silence never advances a ticket.** Auto-advance past the design gate
+   runnable assertion is never a silent pass. Enforced in the type system, and
+   the store recomputes every verdict from the evidence, so QA cannot pass
+   itself.
+7. **Silence never advances a ticket.** Auto-advance past the design gate
    requires an explicit `completeness: complete` from BA. A missing field holds
    the ticket, because the failure being guarded against is BA not asking.
-9. **Friction is a defect.** Every stop for a human, every selector, every
+8. **Friction is a defect.** Every stop for a human, every selector, every
    confirmation is by exception and needs a written reason in the spec that
    adds it (A11). BA decides effort; the person never picks (A12). A strong
    recorded assumption beats a question.
+9. **Main is the only writer of `.foreman/`.** Roles write through the store
+   tools; the renderer writes through IPC; a person's Claude Code session in
+   this repo is denied `Write`/`Edit` there by `.claude/hooks/`. The files are
+   the audit trail.
 
 ## Repo layout
 
 ```
-docs/spec/foreman-rev2.md          the spec + audit amendments (A1-A10)
-docs/superpowers/specs/            design docs
-docs/superpowers/plans/            implementation plans
-extension/                         com.foreman itself, linked into Nimbalyst
-  manifest.json                    panel + theme + backendModule contributions
-  src/backend.ts                   the backend module: 8 MCP tools over the store
-  src/host.d.ts                    the host contract Foreman declares it consumes
-  src/store/                       frontmatter, schema, hash, gateDecision, ticketStore
-  src/board/                       UI + the panel-side client
-  src/styles/                      tokens.css, board.css — all scoped
+docs/spec/foreman-rev2.md          the spec + amendments (A1–A16)
+docs/specs/                        design docs, one per plan
+docs/plans/                        implementation plans, one per plan
+docs/archive/host-contracts/       the extension era, kept for the reasoning
+docs/2026-09-03-standalone-kickoff.md   why Foreman left the host; S1–S3
+app/
+  main/                            Electron main
+    index.ts                       window, IPC wiring, the autopilot loop
+    tools.ts                       the store's tool table (WITHHELD_FROM_AGENTS)
+    store/                         frontmatter, schema, hash, gate/stage/verdict/
+                                   effort decisions, ticketStore, runLog
+    session/                       env, roles, the in-process MCP server, the
+                                   runner, the feed; vendor/ is copied helpers
+    runs.ts, autopilot.ts          run records and the chaining tick
+  renderer/                        the board (React), styles
+  shared/                          the pure domain both sides import
+  preload.ts                       the typed IPC surface
+  claude-plugin/                   agents/{ba,engineer,qa}.md, hooks/guard-store.sh
+build/, electron-builder.yml       packaging (unsigned until Plan 9)
 STATUS.md                          current state, updated as work lands
 ```
 
 ## Dev loop
 
-Nimbalyst needs **Node ≥24** (`nvm use 24`). Foreman's own tests run fine on 22.
+Node ≥24 (`nvm use 24`; npm 10 on Node 22 cannot install this project).
 
 ```bash
-# Foreman tests — standalone, no Nimbalyst needed
-npm test
-
-# Build the extension (from inside the Nimbalyst checkout)
-cd ~/Documents/GitHub/nimbalyst/packages/extensions/foreman && npm run build
-
-# Run the host
-nvm use 24 && cd ~/Documents/GitHub/nimbalyst/packages/electron && npm run dev
+npm run test:run                 # the suite; plain `npm test` watches
+npm run typecheck
+FOREMAN_PROJECT=~/foreman-demo env -u ELECTRON_RUN_AS_NODE npm run dev
+npm run dist                     # unsigned DMG in dist/
 ```
 
-Foreman is linked into `~/Documents/GitHub/nimbalyst/packages/extensions/foreman`
-(a symlink; npm workspaces picks it up as `node_modules/@foreman/extension`).
+The `env -u` is mandatory in VS Code terminals, and never start a second
+instance while one is alive. Both traps, the CDP driver, where main's log is,
+and how to seed tickets are in `.claude/skills/running-foreman/SKILL.md`.
+`~/foreman-demo` is the project to exercise roles on; it is outside
+`~/Documents` so macOS file permissions do not bite.
 
-Note: earlier notes claimed this puts Foreman in the built-in trust domain with
-auto-granted backend modules. `isBuiltinExtensionPath` compares resolved real
-paths, and ours resolves outside `packages/extensions/`, so that is probably
-false. The module starts regardless. Treat the auto-grant claim as unverified.
+Plans are written docs in `docs/plans/`, in the shape of
+`2026-09-02-foreman-autopilot.md`: numbered steps, each with the test first,
+the exact command, and what its output must say. Work is done inline and
+merged to `main` after each plan.
 
 ## Design system
 
@@ -102,27 +112,17 @@ inspection. Cards are **job tickets**; the two human gates render as
 **thresholds between columns**, not chips inside them; the **gate stamp** is the
 signature element.
 
-Palette is job-ticket manila with **stamp-pad indigo `#3B3A8F`** as the accent —
-deliberately not terracotta, which is the generic house style. Type is **Zilla
-Slab** (display/body) and **IBM Plex Mono** (chips, ids, counts, stamps).
-Typography is panel-scoped only; the host theme system carries colors but has no
-font field.
-
-## What Foreman reuses rather than builds
-
-- `nimbalyst-memory` engine — hybrid retrieval, embedders, facts, MCP server,
-  already tested. Foreman builds only the typed-handoff layer on top.
-- `playwright` extension — test execution surface for the QA stage.
-- The `planning` extension was the candidate for worktree spawning. It is not
-  used: `sendPrompt` has no working-directory option, so the backend module
-  manages worktrees itself (A13).
+Palette is job-ticket manila with **stamp-pad indigo `#3B3A8F`** as the accent.
+Type is **Zilla Slab** (display/body) and **IBM Plex Mono** (chips, ids, counts,
+stamps). Tokens live in `app/renderer/styles/tokens.css` and `theme.css`; every
+selector is scoped under `.foreman-root`.
 
 ## Licensing
 
-Everything Foreman depends on is MIT. The AGPL report circulating publicly
-applies only to Nimbalyst's collaboration **sync server**, a separate project not
-in the repo. Closed-source Foreman is fine with the `NOTICE` preserved. Bundled
-fonts are OFL and recorded there too.
+Everything Foreman depends on is MIT or OFL. The helper files under
+`app/main/session/vendor/` were copied from Nimbalyst (MIT) and are listed in
+`NOTICE`; Foreman maintains them from here. Bundled fonts are OFL and recorded
+there too. Foreman itself is closed-source.
 
 ## graphify
 
@@ -134,59 +134,20 @@ Rules:
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 
-### Four graphs: pass --graph for anything outside Foreman
+### Operational gotchas (learned by testing)
 
-The default `graphify-out/graph.json` covers **Foreman only**. Nimbalyst is
-indexed as three separate graphs under `~/.graphify/`, deliberately split
-because one 35k-node monorepo graph would truncate every query:
-
-| Graph | Covers | Size |
-|---|---|---|
-| *(default)* | Foreman | 420 nodes |
-| `~/.graphify/nimbalyst-extension-sdk/graphify-out/graph.json` | host contracts | 606 nodes |
-| `~/.graphify/nimbalyst-electron/graphify-out/graph.json` | panels, hooks, backend routing | 18,473 nodes |
-| `~/.graphify/nimbalyst-runtime/graphify-out/graph.json` | providers, sessions, storage | 9,599 nodes |
-
-```bash
-SDK=~/.graphify/nimbalyst-extension-sdk/graphify-out/graph.json
-graphify explain "PanelHost" --graph "$SDK"        # 9 methods; callBackendTool is NOT one
-graphify god-nodes --top 8 --graph "$RT"           # architectural hubs
-```
-
-All three are AST-only (`--code-only`), so rebuilding is free and takes seconds:
-
-```bash
-graphify extract ~/Documents/GitHub/nimbalyst/packages/extension-sdk \
-  --code-only --out ~/.graphify/nimbalyst-extension-sdk
-```
-
-They live under `~/.graphify/` rather than inside the Nimbalyst checkout, so
-that clone stays clean for upstream merges.
-
-**The graph locates declarations; it does not give signatures.** It will tell you
-`ExtensionStorage.get()` is at `panel.ts:L631` but not that `get` is synchronous
-— which is the bug that shipped. Use it to find the line, then read it. See the
-`verifying-host-contracts` skill.
-
-**Community names are unlabeled on the Nimbalyst graphs** (they show as
-"Community 94"). Labeling needs LLM calls and `explain`/`path` do not use names,
-so it was skipped. Run `graphify label <dir> --backend=claude-cli
---max-concurrency=1` if you ever want readable reports.
-
-### Operational gotchas (learned by testing, 2026-08-31)
-
-- **`query` truncates hard.** The default budget cut 43 of 68 nodes on a real
-  question and never reached the file that answered it. Raise `--budget`, or
-  narrow, or follow up with `explain`.
+- **`query` truncates hard.** Raise `--budget`, or narrow, or follow up with
+  `explain`.
 - **`explain "<name>"` is often ambiguous** when a name appears in both code and
-  docs. It prints the candidate node ids — re-run with the full id, e.g.
-  `graphify explain "extension_src_store_gatedecision_gatedecision"`.
+  docs. It prints the candidate node ids — re-run with the full id.
 - **`path` is directed by default** and frequently finds nothing. Add
   `--undirected` before concluding two things are unrelated.
 - **`explain` is the most useful of the three** for code: it returns typed,
-  provenance-tagged edges with line numbers (`<-- reconcileGate() [calls]
-  [EXTRACTED] ticketStore.ts:L151`).
+  provenance-tagged edges with line numbers.
 - **Semantic passes must use `--backend claude-cli`** — the only backend that
-  reads no API key. Never a bare `graphify extract .`.
-- `.graphifyignore` excludes `.claude/skills/graphify/` so graphify's own ~11k
-  words of vendor docs stay out of the Foreman graph.
+  reads no API key (constraint 1). Never a bare `graphify extract .`.
+- `.graphifyignore` excludes `.claude/skills/graphify/` so graphify's own vendor
+  docs stay out of the graph.
+- Graphify also installs **git** hooks that rebuild the graph after every commit
+  and checkout. A rebuild line in Bash output is not evidence that the Claude
+  Code hooks in `.claude/settings.json` loaded.

@@ -102,7 +102,7 @@ To start the demo clean: `cd ~/foreman-demo && git checkout . && rm -rf .foreman
 
 ## Headless: gone
 
-The extension-era `headless.mjs` (stdio MCP over the built backend module)
-served the Nimbalyst host's tool names and is deleted in S3. The app is the
-way to run a role now; `app/spike/run-ba.ts` is the S1 record of running one
-from a script, kept until S3 and not maintained.
+The extension-era stdio harness and the S1 spike script were deleted in S3
+(2026-09-04); they are in git history before that date. The app is the only
+way to run a role now. The S1 findings that shaped the runner are in
+`STATUS.md` under "History".

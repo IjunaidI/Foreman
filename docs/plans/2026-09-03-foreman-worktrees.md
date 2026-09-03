@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, `node:child_process` (`execFile`, promisified) over the `git` on PATH, React 18, vitest + Testing Library, bash + python3 for the hook, plain markdown agent files.
 
-**Spec:** `docs/superpowers/specs/2026-09-02-foreman-autopilot-design.md` — the "Worktrees (Plan 8b)" section, plus its "Where a role works: `prepare_run`" section. Host facts: `docs/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md` (no cwd on `sendPrompt`; `agent_type` on a `PreToolUse` payload).
+**Spec:** `docs/specs/2026-09-02-foreman-autopilot-design.md` — the "Worktrees (Plan 8b)" section, plus its "Where a role works: `prepare_run`" section. Host facts: `docs/archive/host-contracts/2026-09-02-sendprompt-cwd-and-transcripts.md` (no cwd on `sendPrompt`; `agent_type` on a `PreToolUse` payload).
 
 ## Global Constraints
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, `yaml`, Node `fs/promises`, Vitest. No new runtime deps in the panel.
 
-**Spec:** `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md` — read it first, especially "Correction: registration tiering is not available to a panel", which explains why every tool here is registered and where the gate is actually enforced.
+**Spec:** `docs/specs/2026-08-29-foreman-store-and-design-gate-design.md` — read it first, especially "Correction: registration tiering is not available to a panel", which explains why every tool here is registered and where the gate is actually enforced.
 
 ## Global Constraints
 

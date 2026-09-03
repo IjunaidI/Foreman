@@ -20,7 +20,7 @@ export interface RunRecord {
   role: RoleId;
   started_at: string;
   ended_at?: string;
-  /** The Nimbalyst session id, which is also the CLI transcript's file name. */
+  /** The Claude Code session id, which is also the CLI transcript's file name. */
   session_id?: string;
 }
 

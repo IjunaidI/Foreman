@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, React 19, Vitest + React Testing Library, Claude Code plugin format (agents/hooks/commands), bash + python3 for the hook. No new runtime dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-08-31-foreman-ba-and-headless-gate-design.md` — read it first, especially "The headless doctrine" and "Enforcement". Also read `CLAUDE.md` for the hard constraints.
+**Spec:** `docs/specs/2026-08-31-foreman-ba-and-headless-gate-design.md` — read it first, especially "The headless doctrine" and "Enforcement". Also read `CLAUDE.md` for the hard constraints.
 
 ## Global Constraints
 
@@ -30,7 +30,7 @@
 ## File Structure
 
 ```
-docs/host-contracts/
+docs/archive/host-contracts/
   2026-09-01-ba-session-tools.md   NEW — Task 1's recorded findings
 extension/
   manifest.json                    + claudePlugin contribution
@@ -65,7 +65,7 @@ NOTICE                             + BMAD attribution
 **This task writes no production logic and has no unit test.** That is deliberate. Its deliverable is a recorded, verbatim answer to three questions the source code could not settle. Every later task depends on it, and guessing any of them silently breaks the enforcement this whole plan exists to build.
 
 **Files:**
-- Create: `docs/host-contracts/2026-09-01-ba-session-tools.md`
+- Create: `docs/archive/host-contracts/2026-09-01-ba-session-tools.md`
 - Create: `extension/src/board/agentTools.ts`
 
 **Interfaces:**
@@ -124,7 +124,7 @@ If it does not resolve, Task 4 uses an absolute path derived at build time inste
 
 - [ ] **Step 5: Write the findings document**
 
-Create `docs/host-contracts/2026-09-01-ba-session-tools.md`:
+Create `docs/archive/host-contracts/2026-09-01-ba-session-tools.md`:
 
 ```markdown
 # BA session host contracts — observed 2026-09-01
@@ -158,7 +158,7 @@ Create `extension/src/board/agentTools.ts`, substituting the four names **exactl
  * The MCP tool names a spawned session actually sees for Foreman's store.
  *
  * OBSERVED from a live session on 2026-08-31, not inferred — see
- * `docs/host-contracts/2026-09-01-ba-session-tools.md`. The host mangles names
+ * `docs/archive/host-contracts/2026-09-01-ba-session-tools.md`. The host mangles names
  * on the way out (`sanitizeToolName` turns `foreman.get_ticket` into
  * `foreman_get_ticket`) and wraps them in an MCP server prefix, so the only
  * reliable source is a running session. Re-verify after a host upgrade.
@@ -183,7 +183,7 @@ Expected: `OK:` followed by four names.
 - [ ] **Step 8: Commit**
 
 ```bash
-git add docs/host-contracts/2026-09-01-ba-session-tools.md extension/src/board/agentTools.ts
+git add docs/archive/host-contracts/2026-09-01-ba-session-tools.md extension/src/board/agentTools.ts
 git commit -m "docs: record the MCP tool names a BA session actually sees"
 ```
 
@@ -735,13 +735,13 @@ EOF
 Expected: `foreman_ask_question` appears in the list, making the full name
 `mcp__nimbalyst-foreman__foreman_ask_question` as predicted. Update the comment
 in `agentTools.ts` to say observed rather than predicted, and record it in
-`docs/host-contracts/2026-09-01-ba-session-tools.md`. **If the name differs, fix
+`docs/archive/host-contracts/2026-09-01-ba-session-tools.md`. **If the name differs, fix
 `agentTools.ts` — Task 4's agent file is generated from it.**
 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add extension/src/store/ticketStore.ts extension/src/store/ticketStore.test.ts extension/src/backend.ts extension/src/backend.test.ts extension/src/board/agentTools.ts docs/host-contracts/
+git add extension/src/store/ticketStore.ts extension/src/store/ticketStore.test.ts extension/src/backend.ts extension/src/backend.test.ts extension/src/board/agentTools.ts docs/archive/host-contracts/
 git commit -m "feat: store assumptions and let BA ask a question"
 ```
 
@@ -1007,7 +1007,7 @@ tool="$(field tool_name)"
 
 # The four human-only decisions. Matched by suffix because the host wraps tool
 # names in an MCP server prefix whose exact shape is host-version dependent —
-# see docs/host-contracts/2026-09-01-ba-session-tools.md.
+# see docs/archive/host-contracts/2026-09-01-ba-session-tools.md.
 case "$tool" in
   *answer_question|*set_design_gate|*recall_ticket|*advance_stage)
     deny "This is a human decision, not an agent's. Answering a question, setting the design gate, recalling a ticket, and advancing a stage are reserved for the person running Foreman."
@@ -1734,7 +1734,7 @@ Then answer the question the spec could not settle from source:
 grep -rn "permissionMode\|allow-all" /tmp/foreman-dev.log | head
 ```
 
-Record in `docs/host-contracts/2026-09-01-ba-session-tools.md` whether the deny
+Record in `docs/archive/host-contracts/2026-09-01-ba-session-tools.md` whether the deny
 held, and under which permission mode. If the workspace is trusted `allow-all`,
 that is the `--dangerously-skip-permissions` case the spec flagged as unverified
 — this is the moment it gets an answer.
@@ -1771,7 +1771,7 @@ Step 4, and that Engineer and QA remain unbuilt. Update the test count.
 - [ ] **Step 8: Commit**
 
 ```bash
-git add NOTICE STATUS.md docs/host-contracts/
+git add NOTICE STATUS.md docs/archive/host-contracts/
 git commit -m "docs: record BMAD attribution and what Plan 4 verified live"
 ```
 

@@ -89,7 +89,7 @@ async function main(): Promise<void> {
   const feed = new Feed();
   const tools = createTools(project, { readRunLog: (id) => feed.read(id) });
 
-  // Sourced once, like Nimbalyst does; a GUI app's own PATH has no git or npm.
+  // Sourced once at startup; a GUI app's own PATH has no git or npm.
   const shellEnv = loginShellEnv();
   const runnerDeps: RunnerDeps = {
     query,

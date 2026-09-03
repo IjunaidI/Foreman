@@ -81,7 +81,7 @@ Foreman/                              # this repo, source of truth, closed-sourc
   vitest.config.ts                    # standalone test runner, jsdom
   tsconfig.json
   docs/spec/foreman-rev2.md           # the spec (already written)
-  docs/superpowers/plans/             # this plan
+  docs/plans/             # this plan
   extension/                          # linked into nimbalyst packages/extensions/foreman
     manifest.json                     # id, panel, theme contributions
     package.json                      # vite build only

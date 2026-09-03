@@ -186,13 +186,14 @@ describe.each(['ba', 'engineer', 'qa'] as const)('the %s agent and the runner ag
 });
 
 describe('the plugin after the move', () => {
-  it('names no host server anywhere', () => {
+  it('names only the foreman MCP server anywhere', () => {
     const walk = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]
       );
     for (const f of walk(PLUGIN)) {
-      expect(readFileSync(f, 'utf8'), f).not.toContain('nimbalyst-foreman');
+      const servers = [...readFileSync(f, 'utf8').matchAll(/mcp__([a-z0-9-]+)__/g)].map((m) => m[1]);
+      expect(new Set(servers), f).toEqual(new Set(servers.length ? ['foreman'] : []));
     }
   });
 

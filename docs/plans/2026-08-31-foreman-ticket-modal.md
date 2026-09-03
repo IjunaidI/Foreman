@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, React 19, Vitest + React Testing Library + `@testing-library/user-event`, plain CSS scoped under `.foreman-root`. No new dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md` — the sections "The ticket modal", "Intake", and "Error handling". Read `CLAUDE.md` first for the hard constraints.
+**Spec:** `docs/specs/2026-08-29-foreman-store-and-design-gate-design.md` — the sections "The ticket modal", "Intake", and "Error handling". Read `CLAUDE.md` first for the hard constraints.
 
 ## Global Constraints
 
