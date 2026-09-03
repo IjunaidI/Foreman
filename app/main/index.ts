@@ -20,6 +20,7 @@ import { handleCall, isMutating, type Extra } from './ipc';
 import { resolveProject } from './project';
 import { readSettings, writeSettings } from './settings';
 import { createRuns } from './runs';
+import { createAutopilot } from './autopilot';
 import { Feed } from './session/feed';
 import { createRoleServer } from './session/server';
 import { run, type RunnerDeps } from './session/runner';
@@ -100,14 +101,20 @@ async function main(): Promise<void> {
   log(`plugin ${runnerDeps.pluginDir}`);
   const runs = createRuns({ tools, runner: (req) => run(req, runnerDeps), feed, notify, log });
 
+  const autopilot = createAutopilot({
+    list: async () => (await tools.list_tickets()).tickets,
+    start: async (role, id, opts) => (await runs.start({ role, id, ...opts })).started,
+    read: () => readSettings(settingsFile).autopilot,
+    write: (on) => writeSettings(settingsFile, { ...readSettings(settingsFile), autopilot: on }),
+    notify,
+    log,
+  });
+  runs.onSettled(() => autopilot.schedule());
+
   const extra: Extra = {
     get_project: async () => ({ path: project, name: path.basename(project) }),
-    get_autopilot: async () => readSettings(settingsFile).autopilot,
-    set_autopilot: async ({ on }) => {
-      writeSettings(settingsFile, { ...readSettings(settingsFile), autopilot: Boolean(on) });
-      notify({ reason: 'autopilot' });
-      return { ok: true };
-    },
+    get_autopilot: async () => autopilot.isOn(),
+    set_autopilot: async ({ on }) => { autopilot.setOn(Boolean(on)); return { ok: true }; },
     start_run: async (a) => runs.start(a as unknown as StartRunArgs),
   };
 
@@ -115,11 +122,17 @@ async function main(): Promise<void> {
     const env = await handleCall(tools, extra, name, args);
     if (env.ok && isMutating(name)) {
       notify({ reason: 'store', ...(typeof args.id === 'string' ? { id: args.id } : {}) });
+      autopilot.schedule();
     }
     return env;
   });
 
+  app.on('before-quit', () => {
+    autopilot.stop();
+  });
+
   createWindow();
+  autopilot.arm();
 }
 
 app.on('second-instance', () => BrowserWindow.getAllWindows()[0]?.focus());

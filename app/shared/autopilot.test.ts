@@ -18,10 +18,10 @@ function record(id: string, over: Partial<TicketRecord['ticket']> = {}, extra: P
 const NOW = Date.parse('2026-09-02T12:00:00.000Z');
 
 describe('tick', () => {
-  it('starts the next role on every eligible ticket, once each', () => {
+  it('starts the next role on every eligible ticket, once each', async () => {
     const start = vi.fn(() => true);
     const intake = (id: string) => record(id, { stage: 'intake', gates: {} }, { requirements: null });
-    const started = tick([intake('FM-001'), intake('FM-002')], start, NOW);
+    const started = await tick([intake('FM-001'), intake('FM-002')], start, NOW);
     expect(started).toEqual([{ id: 'FM-001', role: 'ba' }, { id: 'FM-002', role: 'ba' }]);
     expect(start).toHaveBeenCalledTimes(2);
   });
@@ -29,25 +29,25 @@ describe('tick', () => {
   // Until worktrees (Plan 8b) every role works in the workspace, so two
   // Engineers at once would edit the same files. One ticket builds at a time;
   // BA is read-only and is not held back.
-  it('lets only one ticket be in Building or Checking at a time', () => {
+  it('lets only one ticket be in Building or Checking at a time', async () => {
     const start = vi.fn(() => true);
-    const started = tick([record('FM-001'), record('FM-002', { stage: 'qa' }), record('FM-003', { stage: 'intake', gates: {} }, { requirements: null })], start, NOW);
+    const started = await tick([record('FM-001'), record('FM-002', { stage: 'qa' }), record('FM-003', { stage: 'intake', gates: {} }, { requirements: null })], start, NOW);
     expect(started).toEqual([{ id: 'FM-001', role: 'engineer' }, { id: 'FM-003', role: 'ba' }]);
   });
 
-  it('starts no Engineer or QA while another ticket is already building', () => {
+  it('starts no Engineer or QA while another ticket is already building', async () => {
     const start = vi.fn(() => true);
     const building = record('FM-001', { run: { role: 'qa', started_at: '2026-09-02T11:59:00.000Z' } });
-    expect(tick([building, record('FM-002')], start, NOW)).toEqual([]);
+    expect(await tick([building, record('FM-002')], start, NOW)).toEqual([]);
   });
 
-  it('passes the retry count so a re-run names the failure', () => {
+  it('passes the retry count so a re-run names the failure', async () => {
     const start = vi.fn((_r: unknown, _id: string, _opts: unknown) => true);
-    tick([record('FM-003', { retry: { attempt: 1, limit: 3 } })], start, NOW);
+    await tick([record('FM-003', { retry: { attempt: 1, limit: 3 } })], start, NOW);
     expect(start.mock.calls[0][2]).toMatchObject({ attempt: 1, limit: 3 });
   });
 
-  it('starts nothing on a ticket waiting on a person', () => {
+  it('starts nothing on a ticket waiting on a person', async () => {
     const start = vi.fn(() => true);
     const held = record('FM-004', { stage: 'ba', gates: {} }, {
       requirements: {
@@ -55,22 +55,22 @@ describe('tick', () => {
         questions: [{ id: 'Q-1', asked_by: 'ba', asked_at: '', text: '?', answer: null, answered_at: null }],
       },
     });
-    expect(tick([held], start, NOW)).toEqual([]);
+    expect(await tick([held], start, NOW)).toEqual([]);
     expect(start).not.toHaveBeenCalled();
   });
 
-  it('starts nothing on a ticket in flight or stalled', () => {
+  it('starts nothing on a ticket in flight or stalled', async () => {
     const start = vi.fn(() => true);
     const running = record('FM-005', { run: { role: 'engineer', started_at: '2026-09-02T11:59:00.000Z' } });
     const stalledOne = record('FM-006', {
       runs: [{ role: 'engineer', started_at: '2026-09-02T09:10:00.000Z', ended_at: '2026-09-02T09:20:00.000Z' }],
     });
-    expect(tick([running, stalledOne], start, NOW)).toEqual([]);
+    expect(await tick([running, stalledOne], start, NOW)).toEqual([]);
   });
 
-  it('reports only what actually started — a refused start is not a start', () => {
+  it('reports only what actually started — a refused start is not a start', async () => {
     const start = vi.fn((_r: unknown, id: string) => id !== 'FM-001');
-    expect(tick([record('FM-001'), record('FM-002')], start, NOW)).toEqual([{ id: 'FM-002', role: 'engineer' }]);
+    expect(await tick([record('FM-001'), record('FM-002')], start, NOW)).toEqual([{ id: 'FM-002', role: 'engineer' }]);
   });
 });
 

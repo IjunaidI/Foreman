@@ -13,8 +13,9 @@ export interface RunOptions {
  *
  * It is a pure walk. Everything that makes it safe — never pre-empting a
  * person, never restarting a role that left no evidence, never doubling a
- * run — is decided in `nextRun` and in `startRole`'s in-flight guard, both
- * tested on their own. This function only asks and reports.
+ * run — is decided in `nextRun` and in main's one-run-per-role guard, both
+ * tested on their own. This function only asks and reports. `start` may be
+ * async because main records `prepare_run` before it can say a run began.
  */
 
 export interface Started {
@@ -25,11 +26,11 @@ export interface Started {
 /** Roles that write to the workspace. Until Plan 8b gives each ticket a worktree, only one of these runs at a time. */
 const BUILDING: ReadonlySet<RoleId> = new Set<RoleId>(['engineer', 'qa']);
 
-export function tick(
+export async function tick(
   records: TicketRecord[],
-  start: (role: RoleId, id: string, opts: RunOptions) => boolean,
+  start: (role: RoleId, id: string, opts: RunOptions) => boolean | Promise<boolean>,
   nowMs: number = Date.now()
-): Started[] {
+): Promise<Started[]> {
   const started: Started[] = [];
   let building = records.some((r) => inFlight(r, nowMs) && r.ticket.run !== undefined && BUILDING.has(r.ticket.run.role));
   for (const record of records) {
@@ -37,7 +38,7 @@ export function tick(
     if (!role) continue;
     if (BUILDING.has(role) && building) continue;
     const retry = record.ticket.retry ?? { attempt: 0, limit: 3 };
-    if (start(role, record.ticket.id, { attempt: retry.attempt, limit: retry.limit })) {
+    if (await start(role, record.ticket.id, { attempt: retry.attempt, limit: retry.limit })) {
       started.push({ id: record.ticket.id, role });
       if (BUILDING.has(role)) building = true;
     }

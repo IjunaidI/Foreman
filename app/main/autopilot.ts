@@ -1,0 +1,113 @@
+/**
+ * The autopilot loop, in main, so it runs whether or not a window is open.
+ *
+ * What may start is decided by the pure `tick` in app/shared/autopilot.ts;
+ * this module only decides *when* to ask: after a store write, after a run
+ * settles, and on a slow backstop interval. One tick at a time; a request
+ * during a tick queues exactly one more. On unless a person turned it off.
+ */
+import { tick, type Started, type RunOptions } from '../shared/autopilot';
+import type { TicketRecord } from '../shared/ticketSchema';
+import type { RoleId } from '../shared/types';
+import type { ChangedEvent } from '../shared/ipc';
+
+export const AUTOPILOT_INTERVAL_MS = 15_000;
+export const AUTOPILOT_DEBOUNCE_MS = 250;
+
+export interface AutopilotDeps {
+  list(): Promise<TicketRecord[]>;
+  start(role: RoleId, id: string, opts: RunOptions): Promise<boolean>;
+  read(): boolean;
+  write(on: boolean): void;
+  notify(e: ChangedEvent): void;
+  log(line: string): void;
+  intervalMs?: number;
+  debounceMs?: number;
+  timers?: { setTimeout: typeof setTimeout; clearTimeout: typeof clearTimeout };
+}
+
+export interface Autopilot {
+  tick(): Promise<Started[]>;
+  schedule(): void;
+  isOn(): boolean;
+  setOn(on: boolean): void;
+  arm(): void;
+  stop(): void;
+}
+
+export function createAutopilot(deps: AutopilotDeps): Autopilot {
+  const intervalMs = deps.intervalMs ?? AUTOPILOT_INTERVAL_MS;
+  const debounceMs = deps.debounceMs ?? AUTOPILOT_DEBOUNCE_MS;
+  const timers = deps.timers ?? { setTimeout, clearTimeout };
+
+  let ticking: Promise<Started[]> | null = null;
+  let queued = false;
+  let debounce: ReturnType<typeof setTimeout> | null = null;
+  let interval: ReturnType<typeof setTimeout> | null = null;
+
+  async function runTick(): Promise<Started[]> {
+    if (!deps.read()) return [];
+    let records: TicketRecord[];
+    try {
+      records = await deps.list();
+    } catch (e) {
+      deps.log(`autopilot: could not list tickets: ${(e as Error).message}`);
+      return [];
+    }
+    const started = await tick(records, async (role, id, opts) => {
+      try {
+        return await deps.start(role, id, opts);
+      } catch (e) {
+        deps.log(`autopilot: ${role} on ${id} did not start: ${(e as Error).message}`);
+        return false;
+      }
+    });
+    for (const s of started) deps.log(`autopilot: started ${s.role} on ${s.id}`);
+    return started;
+  }
+
+  const self: Autopilot = {
+    tick() {
+      if (ticking) {
+        queued = true;
+        return ticking;
+      }
+      ticking = runTick().finally(() => {
+        ticking = null;
+        if (queued) {
+          queued = false;
+          void self.tick();
+        }
+      });
+      return ticking;
+    },
+    schedule() {
+      if (debounce) timers.clearTimeout(debounce);
+      debounce = timers.setTimeout(() => {
+        debounce = null;
+        void self.tick();
+      }, debounceMs);
+    },
+    isOn: () => deps.read(),
+    setOn(on) {
+      deps.write(on);
+      deps.notify({ reason: 'autopilot' });
+      if (on) void self.tick();
+    },
+    arm() {
+      if (interval) return;
+      const loop = () => {
+        interval = timers.setTimeout(() => { void self.tick().finally(loop); }, intervalMs);
+      };
+      loop();
+      void self.tick();
+    },
+    stop() {
+      if (interval) timers.clearTimeout(interval);
+      interval = null;
+      if (debounce) timers.clearTimeout(debounce);
+      debounce = null;
+    },
+  };
+  return self;
+}
