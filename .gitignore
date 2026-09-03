@@ -7,3 +7,6 @@ graphify-out/
 
 # macOS
 .DS_Store
+
+# electron-vite and electron-builder output
+out/
