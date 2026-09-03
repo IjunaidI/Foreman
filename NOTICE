@@ -25,6 +25,20 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+The following files under app/main/session/vendor/ are copied verbatim from
+Nimbalyst (packages/runtime/src/ai/server/providers/claudeCode/, commit
+f9f0232, 2026-09-03) under the licence above, and are maintained by Foreman
+from then on:
+
+  abnormalExit.ts            classifies a native subprocess crash from its exit code
+  streamStallWatchdog.ts     detects a session going silent mid-turn
+  subagentDrain.ts           decides when a turn may end while background tasks run
+  resultChunkUtils.ts        reads error and authentication failures out of a result
+  streamClosedRecovery.ts    recovers from a transient "Stream closed" tool result
+  spawnCrashDiagnostics.ts   diagnoses the Bun-runtime startup crash
+  claudeConfigDir/index.ts   resolves CLAUDE_CONFIG_DIR and the credentials path
+  claudeKeychain/index.ts    names the keychain entries the CLI login uses
+
 --------------------------------------------------------------------------
 Zilla Slab — Copyright (c) 2017 Mozilla Foundation
 IBM Plex Mono — Copyright (c) 2017 IBM Corp.
