@@ -1,8 +1,8 @@
 # Foreman — Status
 
-**Updated:** 2026-09-03
-**Branch:** `main`, working tree clean, Plan 8a merged — **nothing has ever been pushed** (`git log --oneline origin/main..HEAD`, then push).
-**Phase:** Plans 1-4b, 7 and 8a complete. **The pipeline now runs itself**: from `Create ticket` to Review with no click, the board refreshing as it goes, a live feed in the ticket, and a QA failure looping back to Engineer. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plan 8b (worktrees) is next, then 9 (ship) and 10 (the face).
+**Updated:** 2026-09-03 (evening)
+**Branch:** `main`, working tree clean, S1 merged — **nothing has ever been pushed**; `git push` is blocked by the auto-mode classifier in every session so far, so push from a terminal.
+**Phase:** **Foreman is leaving the Nimbalyst host** (`docs/2026-09-03-standalone-kickoff.md`, decided, not open). **S1, the SDK spike, passed on 2026-09-03**: BA ran from a plain Node process through `@anthropic-ai/claude-agent-sdk@0.3.257` on the Max login, in a fresh worktree, against the store, with no API key anywhere. Next is S2 (the Electron shell to parity), then S3 (cutover), then Plan 8b on the new shell. Before Rev 3: Plans 1-4b, 7 and 8a complete. **The pipeline now runs itself**: from `Create ticket` to Review with no click, the board refreshing as it goes, a live feed in the ticket, and a QA failure looping back to Engineer. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plan 8b (worktrees) is next, then 9 (ship) and 10 (the face).
 **State:** 388 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
@@ -13,7 +13,23 @@ Read `CLAUDE.md` first for the hard constraints, then this file. The design of
 record for the current work is
 `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`.
 
-**Resuming after 2026-09-03 (read this first):**
+**Resuming after S1 (2026-09-03, read this first):**
+
+- **Read `docs/2026-09-03-standalone-kickoff.md`.** It is the plan of record
+  and it overrides `CLAUDE.md` where they disagree; rewriting `CLAUDE.md` is S3.
+- **S1 is merged.** `app/spike/run-ba.ts` is the proof and the reference for
+  S2's runner: env rules, binary resolution, the in-process MCP server, the
+  main-thread agent. Run it with
+  `npx tsx app/spike/run-ba.ts --project ~/foreman-demo --request "…"`.
+  Read "Verified live for S1" below before writing any session code.
+- **Next is S2.** Plan mode is fine for writing it; copy the plan into
+  `docs/superpowers/plans/` and commit before executing. The extension still
+  builds and runs in the pinned Nimbalyst checkout until S3 removes it.
+- `~/Documents/GitHub/nimbalyst-latest` is a worktree of upstream `origin/main`
+  (f9f0232, 2026-09-03) for copying the `claudeCode/` helper folder. The
+  pinned checkout at `~/Documents/GitHub/nimbalyst` is untouched.
+
+**Resuming after Plan 8a (2026-09-03, earlier, still true where not superseded):**
 
 - **Plan 8a is merged into `main`** (fast-forward, suite green at 388, branch
   deleted). Start the next plan on a fresh `feat/*` branch from `main`.
@@ -134,6 +150,9 @@ were caught only by looking at the running app while tests were green.
 | 8b | Worktrees: branch and worktree per ticket, commits, guard | not started |
 | 9 | Ship: sync with main, re-check, squash merge, push | not started |
 | 10 | The face: plain language, restructured ticket, visual pass | not started |
+| S1 | Standalone spike: BA through the SDK from Node, no host | **passed 2026-09-03** |
+| S2 | Standalone shell: Electron main + renderer to parity | not started |
+| S3 | Cutover: delete `extension/`, no Nimbalyst reference outside `NOTICE` | not started |
 
 - Spec of record: `docs/spec/foreman-rev2.md` (amendments A1–A10)
 - Design for plans 2–3: `docs/superpowers/specs/2026-08-29-foreman-store-and-design-gate-design.md`
@@ -173,6 +192,70 @@ extension/src/
                       commands/{ba,engineer,qa}.md
   styles/             tokens.css, board.css — all scoped to .foreman-root
 ```
+
+## Verified live for S1 (2026-09-03)
+
+Four runs of `app/spike/run-ba.ts` against fresh worktrees of `~/foreman-demo`,
+each a real BA session. Three passed; the one that failed is the most useful.
+
+| Run | Setup | Result |
+|---|---|---|
+| 1 | subagent via Agent tool, `settingSources: ['user','project']` | PASS, 66 s, small/complete |
+| 2 | same, `settingSources: ['project']` | PASS, 95 s, small/complete |
+| 3 | same + `strictMcpConfig: true` | **FAIL** — see below |
+| 4 | `agent: 'foreman:ba'` (main thread), strict MCP, project settings | PASS, 88 s, standard/partial, 2 questions, held at BA |
+
+What the passes prove:
+
+- **The Max login works from a plain process.** The init message reports
+  `apiKeySource: none`; the session emits `rate_limit_event` frames
+  (`five_hour`, `allowed`), which exist only for subscription users. No key in
+  any env source; the script refuses to spawn if one survives stripping.
+- **The plugin loads from a path.** `plugins: [{type:'local', path}]` gave the
+  session `foreman:ba`, `foreman:engineer`, `foreman:qa` and the PreToolUse
+  guard, unchanged from the extension era.
+- **An in-process MCP server over the store works.** `createSdkMcpServer` with
+  four `tool()`s calling `ticketStore` directly; BA read the ticket, read the
+  repo, and wrote `requirements.md` with `completeness`, and the store derived
+  the stage (`dev` with design PASS on `complete`; `ba` with no gate on
+  `partial`). Constraint 8 held with no host in the loop.
+- **`cwd` is just an option.** The worktree was the session's cwd; the
+  `sendPrompt` limitation that drove the 8b workarounds is gone.
+
+What run 3 taught, and what S2 must do about it:
+
+- **Run the role as the main-thread agent, not as a subagent.** In run 3 the
+  main session launched BA through the Agent tool *in the background*, ended
+  its own turn, and `query()` yielded its result at 10 s. The in-process MCP
+  server is serviced over the query's control channel, so every store call BA
+  made after that failed with "interrupted before a result was received" —
+  seven times, including three honest retries. `agent: 'foreman:ba'` removes
+  the hop: there is no main session to go async, and the role's `tools:`
+  allowlist binds the session itself, which is what `guard-store.sh` was
+  approximating. Note the guard's QA rule keys on `agent_type`, which a
+  main-thread agent may not set; verify before relying on it for QA.
+- **`strictMcpConfig: true` is required.** Without it a role's session mounted
+  every MCP server the person has configured for themselves, the claude.ai
+  connectors included — Gmail's `send_message` was a listed tool inside a BA
+  session. `settingSources: ['project']` did not remove them (they come from
+  `~/.claude.json`, not settings). With the flag, `mcp_servers` is exactly
+  `[nimbalyst-foreman]`.
+- **Set the model explicitly.** Run 1 used the person's configured model via
+  user settings; runs 2–4 with project-only settings fell to the SDK default,
+  a different model. S2 decides model per role and passes it; it must not
+  depend on what the person set for their own CLI.
+- **Bare `allowedTools` shadow `canUseTool`.** The SDK warns that a tool named
+  in `allowedTools` is auto-approved before the callback runs. That is the
+  intended split — the allowlist grants, the callback denies everything else
+  so an unattended run never waits on a person — but it means `canUseTool`
+  cannot audit granted calls. The PreToolUse guard can.
+- **The spike's server is named `nimbalyst-foreman` with `foreman_`-prefixed
+  tools** because that is what `agents/ba.md` already lists; the spike did not
+  edit the plugin. S2 renames both sides together.
+
+Not exercised: Engineer and QA (Bash, Write, the worktree commit), the
+`ask_question` path end to end, and the guard denying anything — no run tried
+a withheld tool. All are S2 parity work.
 
 ## Verified live, not just in tests
 

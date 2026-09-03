@@ -122,6 +122,13 @@ Prove the only risky part with a script, before any shell code exists.
 
 Wire `graphify update .` after it lands so the graph sees `app/`.
 
+**Result (2026-09-03): passed.** Four runs; the findings that change S2 are in
+`STATUS.md` under "Verified live for S1". The two that matter most: the role
+runs as the session's main-thread agent (`agent: 'foreman:ba'`), not as a
+subagent behind the Agent tool, because an in-process MCP server is only
+serviced while the query's turn is alive; and `strictMcpConfig: true` is what
+keeps the person's own MCP servers out of a role's session.
+
 ### S2 — Shell to parity
 
 Write the plan doc first, then execute it. Contents:

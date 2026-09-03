@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.257",
     "@nimbalyst/extension-sdk": "file:../nimbalyst/packages/extension-sdk",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -20,8 +21,10 @@
     "jsdom": "^26.1.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "tsx": "^4.23.13",
     "typescript": "^5.5.0",
-    "vitest": "4.1.8"
+    "vitest": "4.1.8",
+    "zod": "^4.5.4"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",

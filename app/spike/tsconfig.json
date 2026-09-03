@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "noEmit": true, "types": ["node"] },
+  "include": ["./*.ts", "../../extension/src/store/*.ts", "../../extension/src/board/types.ts"],
+  "exclude": ["../../extension/src/store/*.test.ts"]
+}
