@@ -100,4 +100,18 @@ describe('runs', () => {
       await h.runs.idle();
     } finally { await h.cleanup(); }
   });
+
+  it('reaps a run left open by an earlier process, but never one it owns', async () => {
+    const h = await harness();
+    try {
+      await h.tools.prepare_run({ id: h.id, role: 'qa' });           // an orphan from a dead process
+      const { id: other } = await h.tools.create_ticket({ title: 'Other', summary: '' });
+      await h.runs.start({ role: 'engineer', id: other });          // ours, in flight
+      expect(await h.runs.reapOrphans()).toEqual([h.id]);
+      expect((await h.tools.get_ticket({ id: h.id })).ticket.run).toBeUndefined();
+      expect((await h.tools.get_ticket({ id: other })).ticket.run?.role).toBe('engineer');
+      h.gate.release();
+      await h.runs.idle();
+    } finally { await h.cleanup(); }
+  });
 });

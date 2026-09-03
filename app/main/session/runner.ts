@@ -173,6 +173,9 @@ export async function run(req: RunRequest, deps: RunnerDeps): Promise<RunOutcome
           outcome.sessionId = m.session_id;
           outcome.turns = m.num_turns;
           outcome.costUsd = m.total_cost_usd;
+          if (m.permission_denials?.length) {
+            deps.log(`[${req.ticketId}] denied: ${m.permission_denials.map((d) => d.tool_name).join(', ')}`);
+          }
           if (m.subtype === 'success' && !m.is_error) {
             outcome.status = 'success';
           } else {
@@ -192,4 +195,25 @@ export async function run(req: RunRequest, deps: RunnerDeps): Promise<RunOutcome
 
   deps.log(`[${req.ticketId}] ${req.role} ${outcome.status}${outcome.error ? `: ${outcome.error}` : ''}`);
   return outcome;
+}
+
+/**
+ * A PreToolUse hook that logs what the guard would see — tool name and
+ * agent_type — for the first few calls of a run. Diagnostic only; returns
+ * nothing, so it never affects a decision. On when FOREMAN_DIAG_HOOKS=1.
+ */
+export function diagnosticHooks(log: (line: string) => void, limit = 3): NonNullable<Options['hooks']> {
+  let seen = 0;
+  return {
+    PreToolUse: [{
+      hooks: [async (input) => {
+        if (seen < limit && input.hook_event_name === 'PreToolUse') {
+          seen += 1;
+          const agentType = (input as { agent_type?: string }).agent_type;
+          log(`[diag] PreToolUse tool=${input.tool_name} agent_type=${agentType ?? '(absent)'} session=${input.session_id}`);
+        }
+        return {};
+      }],
+    }],
+  };
 }

@@ -27,6 +27,13 @@ export type SettledListener = (id: string, role: RoleId, outcome: RunOutcome) =>
 
 export interface Runs {
   start(a: StartRunArgs): Promise<StartRunResult>;
+  /**
+   * Close any run the store still shows in flight. A fresh process has
+   * nothing in flight, so every such record was left by a process that died
+   * mid-run; without this the ticket waits out STALE_RUN_MS before anything
+   * restarts. Returns the ids it closed.
+   */
+  reapOrphans(): Promise<string[]>;
   runningFor(id: string): RoleId | null;
   anyRunning(): boolean;
   onSettled(cb: SettledListener): () => void;
@@ -83,6 +90,18 @@ export function createRuns(deps: RunsDeps): Runs {
       const done = execute(role, id, cwd, a).finally(release);
       inFlight.set(k, done);
       return { started: true };
+    },
+    async reapOrphans() {
+      const { tickets } = await deps.tools.list_tickets() as { tickets: Array<{ ticket: { id: string; run?: { role: RoleId } } }> };
+      const closed: string[] = [];
+      for (const rec of tickets) {
+        if (!rec.ticket.run || inFlight.has(key(rec.ticket.run.role, rec.ticket.id))) continue;
+        await deps.tools.finish_run({ id: rec.ticket.id }).catch((e: Error) => deps.log(`[${rec.ticket.id}] reap failed: ${e.message}`));
+        deps.log(`[${rec.ticket.id}] closed a ${rec.ticket.run.role} run left open by an earlier process`);
+        closed.push(rec.ticket.id);
+      }
+      if (closed.length) deps.notify({ reason: 'store' });
+      return closed;
     },
     runningFor(id) {
       for (const k of inFlight.keys()) {

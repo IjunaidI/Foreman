@@ -109,16 +109,16 @@ case "$tool" in
 esac
 
 # QA writes tests; it does not write the code those tests judge. Keyed on
-# agent_type, which the host sets to the namespaced agent name for a subagent
-# call and omits entirely for the main session — so this fires for exactly one
-# role and nothing else. Observed 2026-09-01, see
-# docs/host-contracts/2026-09-01-codex-and-subagent-identity.md.
+# agent_type, which the CLI sets to the namespaced agent name for a subagent
+# call, or on FOREMAN_ROLE, which Foreman's runner puts in the spawn env now
+# that the role is the session's main thread and there may be no agent_type
+# at all. Hook commands are children of the CLI and inherit that env.
 #
 # The path patterns are a convention, not a proof: a project that keeps tests
 # somewhere unusual will see a legitimate write denied. That is the safe
 # direction to be wrong — the deny is loud, and QA marks the criterion
 # not_verified rather than silently patching the source.
-if [ "$(field agent_type)" = "foreman:qa" ]; then
+if [ "$(field agent_type)" = "foreman:qa" ] || [ "${FOREMAN_ROLE:-}" = "qa" ]; then
   case "$tool" in
     Write|Edit|NotebookEdit)
       target="$(field file_path)"

@@ -195,4 +195,10 @@ describe('the plugin after the move', () => {
       expect(readFileSync(f, 'utf8'), f).not.toContain('nimbalyst-foreman');
     }
   });
+
+  it('keys the QA rule on FOREMAN_ROLE as well as agent_type', () => {
+    const guard = read('hooks/guard-store.sh');
+    expect(guard).toContain('FOREMAN_ROLE');
+    expect(guard).toMatch(/agent_type[^\n]*foreman:qa[^\n]*\|\|[^\n]*FOREMAN_ROLE/);
+  });
 });

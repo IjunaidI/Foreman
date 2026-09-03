@@ -10,6 +10,7 @@ delete process.env.ANTHROPIC_API_KEY;
 delete process.env.OPENAI_API_KEY;
 
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { appendFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -23,13 +24,21 @@ import { createRuns } from './runs';
 import { createAutopilot } from './autopilot';
 import { Feed } from './session/feed';
 import { createRoleServer } from './session/server';
-import { run, type RunnerDeps } from './session/runner';
+import { run, diagnosticHooks, type RunnerDeps } from './session/runner';
 import { buildSpawnEnv, loginShellEnv, nativeBinaryPath, pluginDir } from './session/env';
 
 if (!app.requestSingleInstanceLock()) app.quit();
 if (!app.isPackaged) app.commandLine.appendSwitch('remote-debugging-port', '9222');
 
-const log = (line: string) => console.log(`[foreman] ${line}`);
+/** Main's log goes to the console and to a file under userData, so a run's record survives the dev server's pipe. */
+let logFile: string | null = null;
+const log = (line: string) => {
+  const stamped = `${new Date().toISOString()} ${line}`;
+  console.log(`[foreman] ${stamped}`);
+  if (logFile) {
+    try { appendFileSync(logFile, `${stamped}\n`); } catch { /* the console line still stands */ }
+  }
+};
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -53,6 +62,8 @@ function notify(e: ChangedEvent): void {
 }
 
 async function main(): Promise<void> {
+  logFile = path.join(app.getPath('userData'), 'foreman.log');
+  log(`log ${logFile}`);
   const settingsFile = path.join(app.getPath('userData'), 'settings.json');
   const project = await resolveProject({
     argv: process.argv,
@@ -96,10 +107,12 @@ async function main(): Promise<void> {
       `[run ${id}] init model=${m.model} auth=${m.apiKeySource} mcp=${m.mcp_servers.map((x) => `${x.name}:${x.status}`).join(',')} plugins=${m.plugins.map((p) => p.name).join(',')}`
     ),
     log,
+    ...(process.env.FOREMAN_DIAG_HOOKS === '1' ? { hooks: diagnosticHooks(log) } : {}),
   };
   log(`binary ${runnerDeps.binary}`);
   log(`plugin ${runnerDeps.pluginDir}`);
   const runs = createRuns({ tools, runner: (req) => run(req, runnerDeps), feed, notify, log });
+  await runs.reapOrphans();
 
   const autopilot = createAutopilot({
     list: async () => (await tools.list_tickets()).tickets,
