@@ -3,7 +3,7 @@
 **Updated:** 2026-09-04
 **Branch:** `feat/standalone-shell` (S2), to be merged to `main` — **nothing has ever been pushed**; `git push` is blocked by the auto-mode classifier in every session so far, so push from a terminal.
 **Phase:** **Foreman is its own Electron app.** S2 reached parity on 2026-09-04: from `New ticket` to Review unattended in 5 min 13 s on `~/foreman-demo`, a forced QA FAIL re-ran Engineer within 16 s, and the pipeline kept running with the window closed. `extension/` is dead code until S3 deletes it. Next is S3 (cutover and reference cleanup), then Plan 8b (worktrees) on the new shell, then 9 and 10.
-**State:** 506 tests passing, typecheck clean, the app runs with `npm run dev`. **The pipeline now runs itself**: from `Create ticket` to Review with no click, the board refreshing as it goes, a live feed in the ticket, and a QA failure looping back to Engineer. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plan 8b (worktrees) is next, then 9 (ship) and 10 (the face).
+**State:** 507 tests passing, typecheck clean, the app runs with `npm run dev` and packages with `npm run dist`. **The pipeline now runs itself**: from `Create ticket` to Review with no click, the board refreshing as it goes, a live feed in the ticket, and a QA failure looping back to Engineer. **Rev 3 (2026-09-02) redirected the work**: spec amendments A11–A15 set the audience, the unattended default, effort sizing, worktrees, ship, and plain language. Plan 8b (worktrees) is next, then 9 (ship) and 10 (the face).
 **State:** 388 tests passing, both typechecks clean, all four graphify graphs built.
 
 ---
@@ -230,7 +230,7 @@ through CDP, with main's log as the record. All sessions reported
 | Denials | The plugin guard denied QA's `Bash` twice in one real run (`permission_denials` on the result, now logged as `denied: Bash, Bash`); QA still reported PASS with evidence. A `canUseTool` denial could **not** be forced by dropping `Glob` from QA: read-only natives are never permission-gated, so the allowlist does not reach them. The unit test stands for that path. |
 | Killed mid-run | A ticket reset by hand while an old instance was alive was grabbed by it, then the instance was killed: the ticket carried `run:` and the new instance refused to double-start — correct, and it would have waited out `STALE_RUN_MS`. Main now reaps such orphans at startup (`runs.reapOrphans`). |
 | Stalled rule | A QA run whose report was deleted by hand would not restart until `updated` was newer than the run's `ended_at`. That is `transitions.stalled` doing its job; the skill records the fixture consequence. |
-| Tests | 388 → **506**: −6 that asserted the manifest, −21 `agentSession`, −4 `useAutopilot`, −4 transcript-reading; +vendored (65), +ipc/project/settings/roles/env/server/feed/runner/runs/autopilot. |
+| Tests | 388 → **507**: −6 that asserted the manifest, −21 `agentSession`, −4 `useAutopilot`, −4 transcript-reading; +vendored (65), +ipc/project/settings/roles/env/server/feed/runner/runs/autopilot. |
 
 Facts that shaped the code, verified against the installed packages:
 
@@ -244,9 +244,26 @@ Facts that shaped the code, verified against the installed packages:
 - electron-vite's dev pipe dropped main's console lines after startup once;
   main also writes `~/Library/Application Support/foreman/foreman.log`.
 
-Not exercised: packaging is Task 9 of the plan (below if done); Cmd-Q while a
-run is in flight (the run's process dies with the app; the reap covers the
-record on next start).
+**Packaging (Task 9, 2026-09-04).** `npm run dist` builds
+`dist/Foreman-0.1.0-arm64.dmg` (208 MB: 5.4 MB asar, 192 MB unpacked SDK and
+binary) with `electron-builder.yml` and `build/entitlements.mac.plist`. The
+packaged app, launched from a shell
+(`dist/mac-arm64/Foreman.app/Contents/MacOS/Foreman --project ~/foreman-demo`),
+resolved the binary and plugin from `Resources/`, ran BA on a seeded ticket to
+Dev with `PASS auto` in 2 min, and started Engineer; killed mid-Engineer and
+relaunched, it logged `closed a engineer run left open by an earlier process`.
+That live reap showed the stalled rule then blocked the restart, so a reaped
+run now touches the ticket (`finish_run { orphaned: true }`); the dist on
+disk predates that one-line fix. Two packaging facts: electron-builder packs
+`dependencies` only, so the SDK had to move out of devDependencies (the asar
+had fonts and no SDK, and the app quit silently); and `@electron/rebuild`
+walks every linked package, so the `@nimbalyst/extension-sdk` file link was
+removed early (S3's item) and `npmRebuild: false` set. **Unsigned means
+`open` and Finder refuse it** (Gatekeeper rejects even an ad-hoc signature);
+a shell launch works, and Plan 9 signs.
+
+Not exercised: Cmd-Q while a run is in flight (the run's process dies with the
+app; the reap covers the record on next start).
 
 ## Verified live for S1 (2026-09-03)
 

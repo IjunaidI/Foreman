@@ -494,7 +494,19 @@ export async function prepareRun(root: string, id: string, role: RoleId): Promis
 }
 
 /** Close the run in flight, keeping it in `runs` with the session that ran it. */
-export async function finishRun(root: string, id: string, sessionId?: string): Promise<void> {
+/**
+ * Close the run in flight. Bookkeeping, so it does not touch `updated` — a run
+ * that ended with no evidence must look stalled, not fresh. The one exception
+ * is a run being closed because the process running it died (`orphaned`):
+ * that run did not end on its own, so the ticket is touched and the next
+ * start is allowed.
+ */
+export async function finishRun(
+  root: string,
+  id: string,
+  sessionId?: string,
+  opts: { orphaned?: boolean } = {}
+): Promise<void> {
   const dir = ticketDir(root, id);
   const { data: ticket, body } = parseFrontmatter<TicketFile>(
     await readFile(path.join(dir, TICKET), 'utf8')
@@ -505,7 +517,7 @@ export async function finishRun(root: string, id: string, sessionId?: string): P
   if (sessionId) closed.session_id = sessionId;
   ticket.runs = [...(ticket.runs ?? []), closed].slice(-RUN_HISTORY);
   delete ticket.run;
-  await writeTicketFile(root, id, ticket, body, { touch: false });
+  await writeTicketFile(root, id, ticket, body, { touch: Boolean(opts.orphaned) });
 }
 
 /**

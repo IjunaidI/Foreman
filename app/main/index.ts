@@ -10,7 +10,7 @@ delete process.env.ANTHROPIC_API_KEY;
 delete process.env.OPENAI_API_KEY;
 
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -62,6 +62,7 @@ function notify(e: ChangedEvent): void {
 }
 
 async function main(): Promise<void> {
+  mkdirSync(app.getPath('userData'), { recursive: true });
   logFile = path.join(app.getPath('userData'), 'foreman.log');
   log(`log ${logFile}`);
   const settingsFile = path.join(app.getPath('userData'), 'settings.json');

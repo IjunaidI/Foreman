@@ -13,8 +13,6 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.257",
-    "@nimbalyst/extension-sdk": "file:../nimbalyst/packages/extension-sdk",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
@@ -35,9 +33,12 @@
     "zod": "^4.5.4"
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.257",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/zilla-slab": "^5.3.0",
     "yaml": "^2.9.0"
   },
-  "main": "out/main/index.js"
+  "main": "out/main/index.js",
+  "description": "Drives Claude Code through a gated BA → Engineer → QA pipeline.",
+  "author": "Foreman"
 }

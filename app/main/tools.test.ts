@@ -157,6 +157,20 @@ describe('run bookkeeping tools', () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  it('finish_run leaves updated alone, unless the run was orphaned', async () => {
+    const { root, mod } = await start();
+    const { id } = await mod.methods.create_ticket({ title: 'x', summary: '' });
+    const before = (await mod.methods.get_ticket({ id })).ticket.updated;
+    await mod.methods.prepare_run({ id, role: 'qa' });
+    await mod.methods.finish_run({ id });
+    expect((await mod.methods.get_ticket({ id })).ticket.updated).toBe(before);
+    await mod.methods.prepare_run({ id, role: 'qa' });
+    await new Promise((r) => setTimeout(r, 5));
+    await mod.methods.finish_run({ id, orphaned: true });
+    expect((await mod.methods.get_ticket({ id })).ticket.updated > before).toBe(true);
+    await rm(root, { recursive: true, force: true });
+  });
+
   it('prepare_run requires a role', async () => {
     const { root, mod } = await start();
     const { id } = await mod.methods.create_ticket({ title: 'x', summary: '' });

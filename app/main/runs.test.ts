@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuns } from './runs';
+import { stalled } from '../shared/transitions';
 import { createTools } from './tools';
 import { Feed } from './session/feed';
 import type { RunOutcome, RunRequest } from './session/runner';
@@ -108,7 +109,10 @@ describe('runs', () => {
       const { id: other } = await h.tools.create_ticket({ title: 'Other', summary: '' });
       await h.runs.start({ role: 'engineer', id: other });          // ours, in flight
       expect(await h.runs.reapOrphans()).toEqual([h.id]);
-      expect((await h.tools.get_ticket({ id: h.id })).ticket.run).toBeUndefined();
+      const reaped = await h.tools.get_ticket({ id: h.id });
+      expect(reaped.ticket.run).toBeUndefined();
+      // A reaped run died; it must not count as a role that ended with no evidence.
+      expect(stalled(reaped)).toBe(false);
       expect((await h.tools.get_ticket({ id: other })).ticket.run?.role).toBe('engineer');
       h.gate.release();
       await h.runs.idle();

@@ -193,9 +193,9 @@ export function createTools(workspacePath: string, deps: Partial<ToolDeps> = {})
       return await prepareRun(workspacePath, p.id, p.role as RoleId);
     },
 
-    finish_run: async (p: { id?: string; session_id?: string }) => {
+    finish_run: async (p: { id?: string; session_id?: string; orphaned?: boolean }) => {
       if (!p?.id) throw new Error('id is required');
-      await finishRun(workspacePath, p.id, p.session_id);
+      await finishRun(workspacePath, p.id, p.session_id, { orphaned: Boolean(p.orphaned) });
       return { ok: true };
     },
 

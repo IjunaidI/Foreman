@@ -1,0 +1,31 @@
+appId: com.foreman.app
+productName: Foreman
+directories:
+  output: dist
+files:
+  - out/**
+  - package.json
+asar: true
+# Two things are opened by a separate process and cannot live inside the asar:
+# the SDK's native binary and the Claude Code plugin (its guard must stay
+# executable).
+asarUnpack:
+  - node_modules/@anthropic-ai/**/*
+  - node_modules/**/*.node
+extraResources:
+  - from: app/claude-plugin
+    to: claude-plugin
+  - from: node_modules/@anthropic-ai/claude-agent-sdk-darwin-${arch}
+    to: app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-${arch}
+mac:
+  target:
+    - dmg
+    - dir
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  identity: null
+
+# No native modules: nothing to rebuild, and the walk would cross into linked checkouts.
+npmRebuild: false

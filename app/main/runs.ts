@@ -96,7 +96,7 @@ export function createRuns(deps: RunsDeps): Runs {
       const closed: string[] = [];
       for (const rec of tickets) {
         if (!rec.ticket.run || inFlight.has(key(rec.ticket.run.role, rec.ticket.id))) continue;
-        await deps.tools.finish_run({ id: rec.ticket.id }).catch((e: Error) => deps.log(`[${rec.ticket.id}] reap failed: ${e.message}`));
+        await deps.tools.finish_run({ id: rec.ticket.id, orphaned: true }).catch((e: Error) => deps.log(`[${rec.ticket.id}] reap failed: ${e.message}`));
         deps.log(`[${rec.ticket.id}] closed a ${rec.ticket.run.role} run left open by an earlier process`);
         closed.push(rec.ticket.id);
       }
