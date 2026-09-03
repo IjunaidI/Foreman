@@ -1,13 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { parseFrontmatter } from './store/frontmatter';
 import { WITHHELD_FROM_AGENTS } from './tools';
-import {
-  BA_MCP_TOOLS, BA_NATIVE_TOOLS,
-  ENGINEER_MCP_TOOLS, ENGINEER_NATIVE_TOOLS,
-  QA_MCP_TOOLS, QA_NATIVE_TOOLS,
-} from '../renderer/board/agentTools';
+import { ROLES, allowedTools, mcpToolName } from './session/roles';
+
+const BA_MCP_TOOLS = ROLES.ba.storeTools.map(mcpToolName);
+const BA_NATIVE_TOOLS = ROLES.ba.natives;
+const ENGINEER_MCP_TOOLS = ROLES.engineer.storeTools.map(mcpToolName);
+const ENGINEER_NATIVE_TOOLS = ROLES.engineer.natives;
+const QA_MCP_TOOLS = ROLES.qa.storeTools.map(mcpToolName);
+const QA_NATIVE_TOOLS = ROLES.qa.natives;
 
 const PLUGIN = path.join(import.meta.dirname, '..', 'claude-plugin');
 const read = (rel: string) => readFileSync(path.join(PLUGIN, rel), 'utf8');
@@ -173,5 +176,23 @@ describe.each(['ba', 'engineer', 'qa'] as const)('the %s rubric', (agent) => {
     const text = read(`agents/${agent}.md`);
     expect(text).not.toMatch(/test:run/);
     expect(text).not.toMatch(/npm run typecheck/);
+  });
+});
+
+describe.each(['ba', 'engineer', 'qa'] as const)('the %s agent and the runner agree', (role) => {
+  it('grants in its frontmatter exactly what the runner allows', () => {
+    expect(new Set(grantedTools(role))).toEqual(new Set(allowedTools(role)));
+  });
+});
+
+describe('the plugin after the move', () => {
+  it('names no host server anywhere', () => {
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]
+      );
+    for (const f of walk(PLUGIN)) {
+      expect(readFileSync(f, 'utf8'), f).not.toContain('nimbalyst-foreman');
+    }
   });
 });

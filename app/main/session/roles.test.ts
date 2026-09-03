@@ -1,0 +1,76 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest';
+import { ROLES, allowedTools, promptFor, DEFAULT_MODEL, mcpToolName } from './roles';
+import { WITHHELD_FROM_AGENTS } from '../tools';
+
+describe('allowedTools', () => {
+  it('is BA\'s natives plus its store tools under the foreman server', () => {
+    expect(allowedTools('ba')).toEqual([
+      'Read', 'Grep', 'Glob',
+      'mcp__foreman__list_tickets', 'mcp__foreman__get_ticket',
+      'mcp__foreman__write_requirements', 'mcp__foreman__ask_question',
+    ]);
+  });
+
+  it('gives Engineer the source-writing natives and its notes tool', () => {
+    expect(allowedTools('engineer')).toEqual([
+      'Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash',
+      'mcp__foreman__list_tickets', 'mcp__foreman__get_ticket', 'mcp__foreman__write_impl_notes',
+    ]);
+  });
+
+  it('gives QA Write and Bash but never Edit', () => {
+    expect(allowedTools('qa')).toEqual([
+      'Read', 'Grep', 'Glob', 'Write', 'Bash',
+      'mcp__foreman__list_tickets', 'mcp__foreman__get_ticket', 'mcp__foreman__write_test_report',
+    ]);
+    expect(allowedTools('qa')).not.toContain('Edit');
+  });
+
+  it('never grants a withheld tool to any role', () => {
+    for (const role of ['ba', 'engineer', 'qa'] as const) {
+      for (const withheld of WITHHELD_FROM_AGENTS) {
+        expect(allowedTools(role).find((t) => t === withheld || t.endsWith(`__${withheld}`))).toBeUndefined();
+      }
+    }
+  });
+
+  it('keeps BA off source and Engineer and QA off each other\'s records', () => {
+    expect(allowedTools('ba')).not.toContain('Write');
+    expect(allowedTools('ba')).not.toContain('Edit');
+    expect(allowedTools('ba')).not.toContain('Bash');
+    expect(allowedTools('engineer').join()).not.toContain('write_test_report');
+    expect(allowedTools('qa').join()).not.toContain('write_impl_notes');
+  });
+
+  it('names a model for every role, one value today', () => {
+    for (const spec of Object.values(ROLES)) {
+      expect(spec.model).toBeTruthy();
+      expect(spec.model).toBe(DEFAULT_MODEL);
+    }
+  });
+
+  it('builds the CLI tool name the way the SDK does', () => {
+    expect(mcpToolName('get_ticket')).toBe('mcp__foreman__get_ticket');
+  });
+});
+
+describe('promptFor', () => {
+  it('starts each role with its verb', () => {
+    expect(promptFor('ba', 'FM-001')).toBe('Write requirements for Foreman ticket FM-001.');
+    expect(promptFor('engineer', 'FM-001')).toBe('Implement Foreman ticket FM-001.');
+    expect(promptFor('qa', 'FM-001')).toBe('Test Foreman ticket FM-001.');
+  });
+
+  it('names the QA failure on an Engineer re-run', () => {
+    expect(promptFor('engineer', 'FM-003', { attempt: 1, limit: 3 }))
+      .toBe('QA failed Foreman ticket FM-003 on attempt 1 of 3. Fix it.');
+  });
+
+  it('never asks for a subagent — the role is the session', () => {
+    for (const role of ['ba', 'engineer', 'qa'] as const) {
+      expect(promptFor(role, 'FM-001')).not.toMatch(/subagent/i);
+      expect(promptFor(role, 'FM-001', { attempt: 2, limit: 3 })).not.toMatch(/subagent/i);
+    }
+  });
+});

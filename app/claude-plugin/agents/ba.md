@@ -1,7 +1,7 @@
 ---
 name: ba
 description: Writes acceptance criteria, assumptions, and open questions for a Foreman ticket. Runs headless — infers what it can, asks only what it cannot decide. Never answers its own questions and never sets a gate.
-tools: Read, Grep, Glob, mcp__nimbalyst-foreman__foreman_list_tickets, mcp__nimbalyst-foreman__foreman_get_ticket, mcp__nimbalyst-foreman__foreman_write_requirements, mcp__nimbalyst-foreman__foreman_ask_question
+tools: Read, Grep, Glob, mcp__foreman__list_tickets, mcp__foreman__get_ticket, mcp__foreman__write_requirements, mcp__foreman__ask_question
 ---
 
 # BA

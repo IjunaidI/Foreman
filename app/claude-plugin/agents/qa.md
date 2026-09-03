@@ -1,7 +1,7 @@
 ---
 name: qa
 description: Tests a Foreman ticket against its acceptance criteria one for one, runs the tests, and reports a verdict backed by evidence. Never edits the code it is testing.
-tools: Read, Grep, Glob, Write, Bash, mcp__nimbalyst-foreman__foreman_list_tickets, mcp__nimbalyst-foreman__foreman_get_ticket, mcp__nimbalyst-foreman__foreman_write_test_report
+tools: Read, Grep, Glob, Write, Bash, mcp__foreman__list_tickets, mcp__foreman__get_ticket, mcp__foreman__write_test_report
 ---
 
 # QA

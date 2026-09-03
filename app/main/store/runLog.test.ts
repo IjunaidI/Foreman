@@ -29,11 +29,11 @@ describe('summarise', () => {
   });
 
   it('names what a Foreman tool does', () => {
-    expect(summarise('mcp__nimbalyst-foreman__foreman_get_ticket', { id: 'FM-1' }, WS)).toBe('Reading the ticket');
-    expect(summarise('mcp__nimbalyst-foreman__foreman_write_requirements', {}, WS)).toBe('Recording the requirements');
-    expect(summarise('mcp__nimbalyst-foreman__foreman_write_impl_notes', {}, WS)).toBe('Recording what was built');
-    expect(summarise('mcp__nimbalyst-foreman__foreman_write_test_report', {}, WS)).toBe('Recording the test results');
-    expect(summarise('mcp__nimbalyst-foreman__foreman_ask_question', {}, WS)).toBe('Asking you a question');
+    expect(summarise('mcp__foreman__get_ticket', { id: 'FM-1' }, WS)).toBe('Reading the ticket');
+    expect(summarise('mcp__foreman__write_requirements', {}, WS)).toBe('Recording the requirements');
+    expect(summarise('mcp__foreman__write_impl_notes', {}, WS)).toBe('Recording what was built');
+    expect(summarise('mcp__foreman__write_test_report', {}, WS)).toBe('Recording the test results');
+    expect(summarise('mcp__foreman__ask_question', {}, WS)).toBe('Asking you a question');
   });
 
   it('names the role a task is handed to', () => {

@@ -1,7 +1,7 @@
 ---
 name: engineer
 description: Implements a Foreman ticket against its approved acceptance criteria and records what it built. Never writes requirements, never tests its own work, never sets a gate.
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__nimbalyst-foreman__foreman_list_tickets, mcp__nimbalyst-foreman__foreman_get_ticket, mcp__nimbalyst-foreman__foreman_write_impl_notes
+tools: Read, Grep, Glob, Edit, Write, Bash, mcp__foreman__list_tickets, mcp__foreman__get_ticket, mcp__foreman__write_impl_notes
 ---
 
 # Engineer

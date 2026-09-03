@@ -56,7 +56,7 @@ const HIDDEN: ReadonlySet<string> = new Set(['ToolSearch']);
  */
 export function summarise(name: string, input: Record<string, unknown>, base: string): string | null {
   if (HIDDEN.has(name)) return null;
-  const foreman = /__foreman_([a-z_]+)$/.exec(name);
+  const foreman = /^mcp__foreman__([a-z_]+)$/.exec(name);
   if (foreman) return FOREMAN_TOOL_WORDS[foreman[1]] ?? foreman[1].replace(/_/g, ' ');
   const mcp = /^mcp__[^_]+(?:_[^_]+)*__([a-z0-9_]+)$/i.exec(name);
   if (mcp) {
@@ -98,6 +98,29 @@ interface AssistantLine {
 }
 
 /** Assistant lines become events; everything else — tool results, hooks, queue noise — is ignored. */
+/**
+ * The events in one assistant message from the live SDK stream. Same shape as
+ * a transcript line's content: tool calls become sentences, text keeps its
+ * first line.
+ */
+export function eventsFromAssistant(
+  message: { content: ReadonlyArray<{ type: string; text?: string; name?: string; input?: unknown }> },
+  at: string,
+  base: string
+): RunEvent[] {
+  const out: RunEvent[] = [];
+  for (const part of message.content) {
+    if (part.type === 'tool_use' && typeof part.name === 'string') {
+      const summary = summarise(part.name, (part.input ?? {}) as Record<string, unknown>, base);
+      if (summary) out.push({ at, kind: 'tool', summary });
+    } else if (part.type === 'text' && typeof part.text === 'string') {
+      const line = part.text.split('\n').map((l) => l.trim()).find(Boolean);
+      if (line) out.push({ at, kind: 'text', summary: clip(line, TEXT_LIMIT) });
+    }
+  }
+  return out;
+}
+
 export function eventsFromLines(lines: string[], base: string): RunEvent[] {
   const out: RunEvent[] = [];
   for (const raw of lines) {
