@@ -6,6 +6,13 @@ import type {
 
 export type { RunLog, ShipResult } from '../../shared/ipc';
 
+/** What `send_message` answers. Mirrors `SentMessage` in the store. */
+export interface SentMessage {
+  id: string;
+  answered: string[];
+  recalled: boolean;
+}
+
 /** Raised when main is not reachable, so the board can say so plainly. */
 export class ForemanBackendUnavailable extends Error {
   constructor() {
@@ -55,6 +62,12 @@ export async function setDesignGate(id: string, verdict: GateVerdict, reason?: s
 
 export async function recallTicket(id: string, reason: string): Promise<void> {
   await call('recall_ticket', { id, reason });
+}
+
+/** Plan 12: the person writes on the chat. Main interrupts BA first; the store decides the rest. */
+export async function sendMessage(id: string, text: string): Promise<SentMessage> {
+  const res = await call<Partial<SentMessage>>('send_message', { id, text });
+  return { id: res?.id ?? '', answered: res?.answered ?? [], recalled: Boolean(res?.recalled) };
 }
 
 export async function prepareRun(id: string, role: RoleId): Promise<{ cwd: string }> {

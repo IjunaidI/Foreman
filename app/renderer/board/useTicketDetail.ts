@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getTicket, answerQuestion, setDesignGate, recallTicket, shipTicket, type ShipResult } from './foremanClient';
+import { getTicket, answerQuestion, setDesignGate, recallTicket, shipTicket, sendMessage, createTicket, type ShipResult } from './foremanClient';
+import { startBA } from './agentSession';
+import { titleFrom } from './requestTitle';
 import { inFlight } from '../../shared/transitions';
 import type { TicketRecord } from '../../shared/ticketSchema';
 import type { GateVerdict } from '../../shared/types';
@@ -8,6 +10,7 @@ const DETAIL_POLL_MS = 3000;
 
 const requirementsPath = (id: string) => `.foreman/${id}/requirements.md`;
 const ticketPath = (id: string) => `.foreman/${id}/ticket.md`;
+const chatPath = (id: string) => `.foreman/${id}/chat.md`;
 
 export interface TicketDetail {
   record: TicketRecord | null;
@@ -22,6 +25,19 @@ export interface TicketDetail {
   sendBack: (reason: string) => Promise<boolean>;
   /** Plan 9. A refusal is a result, not an error: the reason is for the person to read. */
   ship: () => Promise<ShipResult | null>;
+  /** Plan 12. The person writes on the chat; what it does is the store's call. */
+  send: (text: string) => Promise<boolean>;
+  /** Plan 12. At Review or Shipped a message is a new ticket. Resolves to its id, or null when it failed. */
+  newRequest: (text: string) => Promise<string | null>;
+}
+
+/** Show the message in the chat before the disk has it. */
+function withMessage(record: TicketRecord, text: string): TicketRecord {
+  const messages = record.chat?.messages ?? [];
+  return {
+    ...record,
+    chat: { ...(record.chat ?? {}), messages: [...messages, { id: 'pending', from: 'person', at: new Date().toISOString(), text }] },
+  };
 }
 
 /** Apply an answer locally so the row updates before the disk does. */
@@ -174,5 +190,30 @@ export function useTicketDetail(id: string | null, onChanged: () => void): Ticke
     return result;
   }, [id]);
 
-  return { record, loading, error, actionError, busy, answer, setGate, sendBack, ship };
+  const send = useCallback(
+    async (text: string) => {
+      if (!id) return false;
+      return run(id, () => sendMessage(id, text).then(() => undefined), chatPath(id), (r) => withMessage(r, text));
+    },
+    [id, run]
+  );
+
+  const newRequest = useCallback(async (text: string): Promise<string | null> => {
+    setActionError(null);
+    setBusy(true);
+    try {
+      const newId = await createTicket(titleFrom(text), text.trim());
+      // As the intake box does: BA runs on it, and that ticket's own view says how it went.
+      void startBA(newId).catch(() => undefined);
+      changed.current();
+      return newId;
+    } catch (err) {
+      setActionError(`${(err as Error).message} — .foreman/`);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  return { record, loading, error, actionError, busy, answer, setGate, sendBack, ship, send, newRequest };
 }

@@ -22,6 +22,7 @@ import { handleCall, isMutating, type Extra } from './ipc';
 import { resolveProject } from './project';
 import { readSettings, writeSettings } from './settings';
 import { createRuns } from './runs';
+import { createSendMessage } from './chat';
 import { createAutopilot } from './autopilot';
 import { createShips } from './ship';
 import { Feed } from './session/feed';
@@ -145,6 +146,11 @@ async function main(): Promise<void> {
     get_autopilot: async () => autopilot.isOn(),
     set_autopilot: async ({ on }) => { autopilot.setOn(Boolean(on)); return { ok: true }; },
     start_run: async (a) => runs.start(a as unknown as StartRunArgs),
+    // The chat (Plan 12): BA in flight is cut before the message lands.
+    send_message: createSendMessage({
+      interrupt: (role, id) => runs.interrupt(role, id),
+      send: (id, text) => tools.send_message({ id, text }),
+    }),
     ship_ticket: async ({ id }) => {
       if (typeof id !== 'string') throw new Error('id is required');
       const r = await ships.ship(id);

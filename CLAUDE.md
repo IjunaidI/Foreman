@@ -35,7 +35,7 @@ unattended. See spec amendments A11–A16 before adding any human step.
    exposes only that role's store tools, `allowedTools` granting exactly those
    plus its natives, `strictMcpConfig: true` so the person's own MCP servers
    never mount, and `canUseTool` denying everything else so an unattended run
-   never waits on a person. The four tools in `WITHHELD_FROM_AGENTS` are not
+   never waits on a person. The tools in `WITHHELD_FROM_AGENTS` are not
    withheld by a check; they are never constructed into any role's server. The
    `PreToolUse` guard in `app/claude-plugin/hooks/guard-store.sh` is defense in
    depth behind that, not the boundary.

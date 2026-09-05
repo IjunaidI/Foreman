@@ -121,21 +121,30 @@ describe('TicketModal', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 
-  it('leaves send-back available on a ticket that already advanced', async () => {
-    backend({ get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'dev', gates: { design: { verdict: 'PASS', at: '', by: 'auto' } } } }) });
+  it('offers send-back at Review only: everywhere else the chat is the way back (Plan 12)', async () => {
+    backend({ get_ticket: () => past('review') });
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
     expect(await screen.findByRole('button', { name: 'Send back to BA' })).toBeEnabled();
   });
 
-  it('names the file when a save is rejected', async () => {
+  it('does not offer send-back at Dev, where a message recalls the ticket', async () => {
+    backend({ get_ticket: () => past('dev') });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await screen.findByTestId('chat');
+    expect(screen.queryByRole('button', { name: 'Send back to BA' })).toBeNull();
+  });
+
+  it('names the file when a message is rejected', async () => {
     backend({
-      get_ticket: () => rec(),
-      answer_question: () => { throw new Error('EACCES: permission denied'); },
+      get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'ba' } }),
+      send_message: () => { throw new Error('EACCES: permission denied'); },
     });
     render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
-    await userEvent.type(await screen.findByLabelText('Answer Q-1'), 'Three.');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('.foreman/FM-003/requirements.md');
+    await userEvent.type(await screen.findByLabelText('Reply to BA'), 'Three.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('.foreman/FM-003/chat.md');
+    // The text stays where it was: retyping is the one thing this must never cost.
+    expect(screen.getByLabelText('Reply to BA')).toHaveValue('Three.');
   });
 
   it('closes from the close button', async () => {
@@ -309,9 +318,78 @@ describe('TicketModal — the back half of the pipeline', () => {
     backend({ get_ticket: () => past('qa', { implNotes: { covers: ['AC-1'] } }) });
     render(<TicketModal id="FM-025" onClose={() => {}} onChanged={() => {}} />);
 
-    expect(await screen.findByRole('button', { name: 'Send back to BA' })).toBeInTheDocument();
+    expect(await screen.findByTestId('gate-note')).toHaveTextContent('Design gate passed');
     expect(screen.queryByRole('button', { name: 'Approve design' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Waive…' })).toBeNull();
+  });
+});
+
+describe('TicketModal and the chat (Plan 12)', () => {
+  const chat = {
+    messages: [
+      { id: 'M-1', from: 'person' as const, at: '2026-09-05T09:00:00.000Z', text: 'Bound the QA retry loop at three attempts.' },
+      { id: 'M-2', from: 'ba' as const, at: '2026-09-05T09:01:00.000Z', text: 'What limit?', question_id: 'Q-1' },
+    ],
+  };
+
+  it('shows the conversation first, both voices, with the open question marked', async () => {
+    backend({ get_ticket: () => rec({ chat }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    const section = await screen.findByTestId('chat');
+    expect(section).toHaveTextContent('1 waiting on you');
+    expect(screen.getByTestId('message-M-1')).toHaveAttribute('data-from', 'person');
+    expect(screen.getByTestId('message-M-2')).toHaveAttribute('data-question', 'open');
+    expect(screen.getByTestId('message-M-2')).toHaveTextContent('waiting on you');
+    // First section in the body.
+    const body = section.parentElement!;
+    expect(body.firstElementChild).toBe(section);
+  });
+
+  it('sends a message through main, shows it at once, and clears the box', async () => {
+    let sent = false;
+    const atBA = (over: Partial<TicketRecord>) => rec({ ticket: { ...rec().ticket, stage: 'ba' }, ...over });
+    const call = backend({
+      get_ticket: () => (sent ? atBA({ chat: { messages: [...chat.messages, { id: 'M-3', from: 'person', at: '', text: 'Three.', answers: ['Q-1'] }] }, requirements: { ...rec().requirements!, questions: [{ ...rec().requirements!.questions[0], answer: 'Three.' }] } }) : atBA({ chat })),
+      send_message: () => { sent = true; return { id: 'M-3', answered: ['Q-1'], recalled: false }; },
+    });
+    const onChanged = vi.fn();
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={onChanged} />);
+    await userEvent.type(await screen.findByLabelText('Reply to BA'), 'Three.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(call).toHaveBeenCalledWith('send_message', { id: 'FM-003', text: 'Three.' });
+    expect(await screen.findByTestId('message-M-3')).toHaveTextContent('Three.');
+    await waitFor(() => expect(screen.getByLabelText('Tell BA more')).toHaveValue(''));
+    expect(screen.getByTestId('message-M-2')).toHaveAttribute('data-question', 'answered');
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it('says a message at Dev changes what you asked for', async () => {
+    backend({ get_ticket: () => past('dev', { chat }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByLabelText('Change what you asked for')).toBeInTheDocument();
+  });
+
+  it('makes a new request from a message at Review, and says which', async () => {
+    const call = backend({
+      get_ticket: () => past('review', { chat }),
+      create_ticket: () => ({ id: 'FM-009' }),
+      start_run: () => ({ started: true }),
+    });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await userEvent.type(await screen.findByLabelText('Ask for more as a new request'), 'Also export as PDF. Same layout.');
+    await userEvent.click(screen.getByRole('button', { name: 'New request' }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('create_ticket', { title: 'Also export as PDF', summary: 'Also export as PDF. Same layout.' }));
+    expect(await screen.findByTestId('chat-note')).toHaveTextContent('Created FM-009 from your message');
+    expect(call).not.toHaveBeenCalledWith('send_message', expect.anything());
+  });
+
+  it('shows BA reading the message while its run is on the ticket', async () => {
+    backend({
+      get_ticket: () => rec({ chat, ticket: { ...rec().ticket, stage: 'ba', run: { role: 'ba', started_at: new Date().toISOString() } } }),
+      get_run_log: () => ({ role: 'ba', running: true, events: [{ at: new Date().toISOString(), kind: 'tool', summary: 'Reading README.md' }] }),
+    });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByTestId('chat-live')).toHaveTextContent('BA is reading your message · Reading README.md');
   });
 });
 

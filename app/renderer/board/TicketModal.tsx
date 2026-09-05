@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ForemanDialog } from './ForemanDialog';
 import { GateStamp } from './GateStamp';
 import { CriterionRow } from './CriterionRow';
-import { QuestionRow } from './QuestionRow';
+import { ChatSection } from './ChatSection';
 import { AssumptionRow } from './AssumptionRow';
 import { ImplNotesSection } from './ImplNotesSection';
 import { TestReportSection } from './TestReportSection';
@@ -52,7 +52,7 @@ export function TicketModal({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { record, loading, error, actionError, busy, answer, setGate, sendBack, ship } =
+  const { record, loading, error, actionError, busy, setGate, sendBack, ship, send, newRequest } =
     useTicketDetail(id, onChanged);
   // A run takes minutes and nothing visible happens when it starts, so the
   // button has to say so — otherwise a second click looks like the obvious move.
@@ -91,7 +91,7 @@ export function TicketModal({
     );
   }
 
-  const { ticket, summary, requirements, implNotes, testReport, malformed } = record;
+  const { ticket, summary, requirements, implNotes, testReport, malformed, chat } = record;
   // The same expression the card uses, so you recognise the ticket you clicked.
   const gate = ticket.gates?.verdict ?? ticket.gates?.design;
   const criteria = requirements?.criteria ?? [];
@@ -188,6 +188,15 @@ export function TicketModal({
           </p>
         ) : (
           <>
+            <ChatSection
+              chat={chat}
+              questions={questions}
+              stage={ticket.stage}
+              busy={busy}
+              log={runLog}
+              onSend={send}
+              onNewRequest={newRequest}
+            />
             {runLog ? <ActivityFeed log={runLog} /> : null}
             {blockedReason ? (
               <p className="foreman-modal__blocked" role="status">{blockedReason}</p>
@@ -234,22 +243,6 @@ export function TicketModal({
 
             <ImplNotesSection notes={implNotes} />
             <TestReportSection report={testReport} />
-
-            <section className="foreman-modal__section">
-              <h3 className="foreman-modal__section-name">
-                Open questions
-                <span className="foreman-modal__count">{unanswered} unanswered</span>
-              </h3>
-              {questions.length === 0 ? (
-                <p className="foreman-modal__empty">Nothing waiting on you.</p>
-              ) : (
-                <ul className="foreman-modal__list">
-                  {questions.map((q) => (
-                    <QuestionRow key={q.id} question={q} disabled={busy} onAnswer={answer} />
-                  ))}
-                </ul>
-              )}
-            </section>
           </>
         )}
       </div>
@@ -266,6 +259,9 @@ export function TicketModal({
       <GateActions
         unansweredCount={unanswered}
         designPassed={designPassed}
+        // The chat is the way to change a ticket everywhere else (Plan 12);
+        // Send back stays at Review for a ticket that is wrong, not incomplete.
+        canSendBack={ticket.stage === 'review'}
         disabledReason={malformed ? 'This ticket could not be read.' : null}
         busy={busy}
         onApprove={() => setGate('PASS')}

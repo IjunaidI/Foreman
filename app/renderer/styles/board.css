@@ -455,48 +455,71 @@
 .foreman-criterion[data-status='failed'] .foreman-criterion__mark { color: var(--nim-error); }
 .foreman-criterion[data-status='not_verified'] .foreman-criterion__mark { color: var(--nim-warning); }
 
-.foreman-question {
+/* The chat (Plan 12): the request first, then the two voices in order. The
+   person's messages sit against the right edge, BA's against the left; a
+   question BA is still waiting on carries the same warning rule an
+   unanswered question always did. */
+.foreman-chat__list {
   display: flex;
   flex-direction: column;
-  gap: var(--fm-gap-hair);
-  padding: var(--fm-gap-tight) 0;
-  border-top: var(--fm-rule);
-}
-
-.foreman-question__meta {
-  display: flex;
-  align-items: baseline;
   gap: var(--fm-gap-tight);
 }
 
-.foreman-question__id,
-.foreman-question__stamp {
+.foreman-chat__message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-hair);
+  max-width: 85%;
+  padding: var(--fm-gap-hair) var(--fm-gap-tight);
+  border: var(--fm-rule);
+  border-radius: var(--fm-radius);
+  background: var(--nim-bg);
+}
+
+.foreman-chat__message[data-from='person'] {
+  align-self: flex-end;
+  background: var(--nim-bg-tertiary);
+}
+
+.foreman-chat__message[data-question='open'] {
+  border-left: 3px solid var(--nim-warning);
+}
+
+.foreman-chat__stamp {
   font-family: var(--fm-font-data);
   font-size: var(--fm-size-chip);
   color: var(--nim-text-faint);
 }
 
-.foreman-question__text {
+.foreman-chat__text {
   margin: 0;
   font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
-.foreman-question__answer-text {
-  margin: 0;
-  font-size: 0.8125rem;
+.foreman-chat__composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--fm-gap-tight);
+  margin-top: var(--fm-gap-tight);
+}
+
+.foreman-chat__box {
+  resize: vertical;
+  min-height: 2.5rem;
+}
+
+.foreman-chat__note {
+  margin: var(--fm-gap-hair) 0 0;
+  font-size: 0.75rem;
+  font-style: italic;
   color: var(--nim-text-muted);
 }
 
-.foreman-question__form {
-  display: flex;
-  gap: var(--fm-gap-tight);
-  margin-top: var(--fm-gap-hair);
-}
-
-/* An unanswered question is the thing holding the ticket — mark it as such. */
-.foreman-question[data-answered='false'] {
-  border-left: 3px solid var(--nim-warning);
-  padding-left: var(--fm-gap-tight);
+.foreman-chat__live {
+  color: var(--nim-primary);
 }
 
 /* Actions write, so they sit at the bottom under a heavy rule — the same split

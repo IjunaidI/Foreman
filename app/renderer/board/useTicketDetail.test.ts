@@ -155,4 +155,54 @@ describe('polling while in flight', () => {
       vi.useRealTimers();
     }
   });
+
+  it('shows a message before the disk has it, then refreshes from the store (Plan 12)', async () => {
+    let sent = false;
+    const call = backend({
+      get_ticket: () => {
+        const r = rec();
+        if (sent) r.chat = { messages: [{ id: 'M-2', from: 'person', at: '', text: 'Three.', answers: ['Q-1'] }] };
+        return r;
+      },
+      send_message: () => { sent = true; return { id: 'M-2', answered: ['Q-1'], recalled: false }; },
+    });
+    const { result } = renderHook(() => useTicketDetail('FM-003', () => {}));
+    await waitFor(() => expect(result.current.record).not.toBeNull());
+    await act(async () => {
+      await expect(result.current.send('Three.')).resolves.toBe(true);
+    });
+    expect(call).toHaveBeenCalledWith('send_message', { id: 'FM-003', text: 'Three.' });
+    expect(result.current.record?.chat?.messages[0].id).toBe('M-2');
+  });
+
+  it('reverts and names chat.md when a message fails', async () => {
+    backend({
+      get_ticket: () => rec(),
+      send_message: () => { throw new Error('This ticket is ready. Ask for more as a new request.'); },
+    });
+    const { result } = renderHook(() => useTicketDetail('FM-003', () => {}));
+    await waitFor(() => expect(result.current.record).not.toBeNull());
+    await act(async () => {
+      await expect(result.current.send('More.')).resolves.toBe(false);
+    });
+    expect(result.current.record?.chat).toBeUndefined();
+    expect(result.current.actionError).toBe('This ticket is ready. Ask for more as a new request. — .foreman/FM-003/chat.md');
+  });
+
+  it('creates a new request from a message and starts BA on it', async () => {
+    const call = backend({
+      get_ticket: () => rec(),
+      create_ticket: () => ({ id: 'FM-010' }),
+      start_run: () => ({ started: true }),
+    });
+    const onChanged = vi.fn();
+    const { result } = renderHook(() => useTicketDetail('FM-003', onChanged));
+    await waitFor(() => expect(result.current.record).not.toBeNull());
+    let id: string | null = null;
+    await act(async () => { id = await result.current.newRequest('Export as PDF too'); });
+    expect(id).toBe('FM-010');
+    expect(call).toHaveBeenCalledWith('create_ticket', { title: 'Export as PDF too', summary: 'Export as PDF too' });
+    await waitFor(() => expect(call).toHaveBeenCalledWith('start_run', expect.objectContaining({ role: 'ba', id: 'FM-010' })));
+    expect(onChanged).toHaveBeenCalled();
+  });
 });

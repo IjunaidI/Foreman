@@ -25,6 +25,7 @@ const PROMPT_COMMIT: Record<Prompt, string> = {
 export function GateActions({
   unansweredCount,
   designPassed,
+  canSendBack = true,
   disabledReason,
   busy,
   onApprove,
@@ -38,6 +39,13 @@ export function GateActions({
    * at every later stage too.
    */
   designPassed: boolean;
+  /**
+   * Whether `Send back to BA` is offered. Since the chat (Plan 12) a message
+   * recalls a ticket at Dev or QA and reopens one at BA, so the button is
+   * for Review only, where a message becomes a new request instead. Absent
+   * means offered, as before.
+   */
+  canSendBack?: boolean;
   /** Set only when no decision can be made at all — a ticket that would not parse. */
   disabledReason: string | null;
   busy: boolean;
@@ -113,14 +121,16 @@ export function GateActions({
               Approve design
             </button>
           )}
-          <button
-            type="button"
-            className="foreman-button"
-            disabled={busy || disabledReason !== null}
-            onClick={() => setPrompt('send-back')}
-          >
-            Send back to BA
-          </button>
+          {canSendBack ? (
+            <button
+              type="button"
+              className="foreman-button"
+              disabled={busy || disabledReason !== null}
+              onClick={() => setPrompt('send-back')}
+            >
+              Send back to BA
+            </button>
+          ) : null}
           {designPassed ? null : (
             <button
               type="button"
