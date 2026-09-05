@@ -17,6 +17,12 @@ export const AUTOPILOT_DEBOUNCE_MS = 250;
 export interface AutopilotDeps {
   list(): Promise<TicketRecord[]>;
   start(role: RoleId, id: string, opts: RunOptions): Promise<boolean>;
+  /**
+   * Whether the project gives each ticket its own worktree (Plan 8b): a git
+   * repository with a commit. Asked on every tick, because a project can be
+   * initialised while the app runs. Absent means no.
+   */
+  isolated?(): Promise<boolean> | boolean;
   read(): boolean;
   write(on: boolean): void;
   notify(e: ChangedEvent): void;
@@ -54,6 +60,12 @@ export function createAutopilot(deps: AutopilotDeps): Autopilot {
       deps.log(`autopilot: could not list tickets: ${(e as Error).message}`);
       return [];
     }
+    let isolated = false;
+    try {
+      isolated = Boolean(await deps.isolated?.());
+    } catch (e) {
+      deps.log(`autopilot: could not tell whether the project is a repository: ${(e as Error).message}`);
+    }
     const started = await tick(records, async (role, id, opts) => {
       try {
         return await deps.start(role, id, opts);
@@ -61,7 +73,7 @@ export function createAutopilot(deps: AutopilotDeps): Autopilot {
         deps.log(`autopilot: ${role} on ${id} did not start: ${(e as Error).message}`);
         return false;
       }
-    });
+    }, Date.now(), { isolated });
     for (const s of started) deps.log(`autopilot: started ${s.role} on ${s.id}`);
     return started;
   }

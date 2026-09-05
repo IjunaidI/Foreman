@@ -53,6 +53,21 @@ describe('autopilot', () => {
     expect(h.isOn()).toBe(true);
   });
 
+  it('asks whether the project isolates tickets, and stops serialising when it does (Plan 8b)', async () => {
+    const running = dev('FM-103', { run: { role: 'engineer', started_at: new Date().toISOString() } });
+    const isolated = vi.fn(async () => true);
+    const h = harness([running, dev('FM-104')], { isolated });
+    expect(await h.ap.tick()).toEqual([{ id: 'FM-104', role: 'engineer' }]);
+    expect(isolated).toHaveBeenCalledTimes(1);
+  });
+
+  it('serialises, and says so in the log, when the isolation check itself fails', async () => {
+    const running = dev('FM-103', { run: { role: 'engineer', started_at: new Date().toISOString() } });
+    const h = harness([running, dev('FM-104')], { isolated: async () => { throw new Error('git missing'); } });
+    expect(await h.ap.tick()).toEqual([]);
+    expect(h.log).toHaveBeenCalledWith(expect.stringContaining('git missing'));
+  });
+
   it('serialises engineer and qa: a run in flight blocks a second builder', async () => {
     const running = dev('FM-103', { run: { role: 'engineer', started_at: new Date().toISOString() } });
     const h = harness([running, dev('FM-104')]);

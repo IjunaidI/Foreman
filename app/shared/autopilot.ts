@@ -8,6 +8,16 @@ export interface RunOptions {
   limit?: number;
 }
 
+export interface TickOptions {
+  /**
+   * Whether each ticket builds in its own worktree (Plan 8b). True for a git
+   * project with a commit, where the store gives Engineer and QA a worktree
+   * each; false for anything else, where every role works in the project and
+   * two Engineers at once would edit the same files.
+   */
+  isolated?: boolean;
+}
+
 /**
  * The autopilot: after every board load, start whatever `nextRun` allows.
  *
@@ -23,20 +33,22 @@ export interface Started {
   role: RoleId;
 }
 
-/** Roles that write to the workspace. Until Plan 8b gives each ticket a worktree, only one of these runs at a time. */
+/** Roles that write to the project. Without worktrees, only one of these runs at a time. */
 const BUILDING: ReadonlySet<RoleId> = new Set<RoleId>(['engineer', 'qa']);
 
 export async function tick(
   records: TicketRecord[],
   start: (role: RoleId, id: string, opts: RunOptions) => boolean | Promise<boolean>,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  options: TickOptions = {}
 ): Promise<Started[]> {
   const started: Started[] = [];
+  const serialise = !options.isolated;
   let building = records.some((r) => inFlight(r, nowMs) && r.ticket.run !== undefined && BUILDING.has(r.ticket.run.role));
   for (const record of records) {
     const role = nextRun(record, nowMs);
     if (!role) continue;
-    if (BUILDING.has(role) && building) continue;
+    if (serialise && BUILDING.has(role) && building) continue;
     const retry = record.ticket.retry ?? { attempt: 0, limit: 3 };
     if (await start(role, record.ticket.id, { attempt: retry.attempt, limit: retry.limit })) {
       started.push({ id: record.ticket.id, role });

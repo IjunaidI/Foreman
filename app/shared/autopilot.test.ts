@@ -41,6 +41,21 @@ describe('tick', () => {
     expect(await tick([building, record('FM-002')], start, NOW)).toEqual([]);
   });
 
+  // Plan 8b: a git project gives every ticket its own worktree, so the
+  // one-at-a-time rule is off and every eligible builder starts.
+  it('starts every eligible Engineer and QA at once when tickets are isolated', async () => {
+    const start = vi.fn(() => true);
+    const building = record('FM-001', { run: { role: 'qa', started_at: '2026-09-02T11:59:00.000Z' } });
+    const started = await tick([building, record('FM-002'), record('FM-003', { stage: 'qa' })], start, NOW, { isolated: true });
+    expect(started).toEqual([{ id: 'FM-002', role: 'engineer' }, { id: 'FM-003', role: 'qa' }]);
+  });
+
+  it('keeps the one-at-a-time rule when they are not', async () => {
+    const start = vi.fn(() => true);
+    const started = await tick([record('FM-001'), record('FM-002')], start, NOW, { isolated: false });
+    expect(started).toEqual([{ id: 'FM-001', role: 'engineer' }]);
+  });
+
   it('passes the retry count so a re-run names the failure', async () => {
     const start = vi.fn((_r: unknown, _id: string, _opts: unknown) => true);
     await tick([record('FM-003', { retry: { attempt: 1, limit: 3 } })], start, NOW);

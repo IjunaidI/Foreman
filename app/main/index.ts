@@ -17,6 +17,7 @@ import path from 'node:path';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { CALL_CHANNEL, CHANGED_CHANNEL, type ChangedEvent, type StartRunArgs } from '../shared/ipc';
 import { createTools } from './tools';
+import { headOf } from './store/worktree';
 import { handleCall, isMutating, type Extra } from './ipc';
 import { resolveProject } from './project';
 import { readSettings, writeSettings } from './settings';
@@ -118,6 +119,8 @@ async function main(): Promise<void> {
   const autopilot = createAutopilot({
     list: async () => (await tools.list_tickets()).tickets,
     start: async (role, id, opts) => (await runs.start({ role, id, ...opts })).started,
+    // A git project builds every ticket in its own worktree, so nothing is serialised.
+    isolated: async () => (await headOf(project)) !== null,
     read: () => readSettings(settingsFile).autopilot,
     write: (on) => writeSettings(settingsFile, { ...readSettings(settingsFile), autopilot: on }),
     notify,
