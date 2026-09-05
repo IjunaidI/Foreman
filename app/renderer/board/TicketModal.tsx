@@ -135,6 +135,12 @@ export function TicketModal({
         {effortSegment(requirements)}
         {retry.attempt > 0 ? ` · retry ${retry.attempt} of ${retry.limit}` : ''}
       </p>
+      {typeof ticket.branch === 'string' ? (
+        <p className="foreman-modal__where" data-testid="modal-where">
+          On branch {ticket.branch}
+          {typeof ticket.worktree === 'string' ? ` · ${ticket.worktree}` : ''}
+        </p>
+      ) : null}
 
       {nextRole ? (
         <div className="foreman-modal__actions">

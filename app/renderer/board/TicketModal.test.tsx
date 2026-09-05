@@ -336,3 +336,20 @@ describe('the activity section', () => {
     expect(screen.queryByTestId('activity')).toBeNull();
   });
 });
+
+describe('TicketModal and the branch (Plan 8b)', () => {
+  it('says where the work is once the ticket has a branch', async () => {
+    const r = past('qa');
+    backend({ get_ticket: () => ({ ...r, ticket: { ...r.ticket, branch: 'foreman/FM-003', worktree: '/x/.foreman-worktrees/app/FM-003' } }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByTestId('modal-where')).toHaveTextContent('On branch foreman/FM-003 · /x/.foreman-worktrees/app/FM-003');
+  });
+
+  it('says nothing about a branch when there is none', async () => {
+    backend({ get_ticket: () => past('qa') });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await screen.findByRole('heading', { name: 'Retry bounded QA loop' });
+    expect(screen.queryByTestId('modal-where')).not.toBeInTheDocument();
+  });
+});
+

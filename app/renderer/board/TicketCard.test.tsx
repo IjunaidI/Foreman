@@ -156,3 +156,26 @@ describe('a card with a session on it', () => {
     expect(card).toHaveAttribute('data-stalled', 'false');
   });
 });
+
+describe('TicketCard and the branch (Plan 8b)', () => {
+  const notes = { covers: ['AC-1'] };
+
+  it('shows the branch the store gave the ticket, as written', () => {
+    render(<TicketCard record={rec({ branch: 'foreman/FM-001', worktree: '/x/.foreman-worktrees/app/FM-001' }, { implNotes: notes })} onOpen={() => {}} />);
+    const chip = screen.getByText('foreman/FM-001');
+    expect(chip).toHaveAttribute('data-kind', 'branch');
+    expect(screen.queryByText('NO BRANCH')).not.toBeInTheDocument();
+  });
+
+  it('says NO BRANCH once building happened without one', () => {
+    render(<TicketCard record={rec({}, { implNotes: notes })} onOpen={() => {}} />);
+    expect(screen.getByText('NO BRANCH')).toHaveAttribute('data-kind', 'no-branch');
+  });
+
+  it('says nothing about a branch before building', () => {
+    render(<TicketCard record={rec({ stage: 'ba' })} onOpen={() => {}} />);
+    expect(screen.queryByText('NO BRANCH')).not.toBeInTheDocument();
+    expect(screen.queryByText(/foreman\//)).not.toBeInTheDocument();
+  });
+});
+

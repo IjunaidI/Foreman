@@ -16,7 +16,10 @@ export type Chip =
   | { kind: 'test-report'; path: string; verdict: GateVerdict }
   | { kind: 'gate'; gate: GateId; verdict: GateVerdict | 'AWAITING' }
   | { kind: 'retry'; attempt: number; limit: number }
-  | { kind: 'effort'; effort: Effort };
+  | { kind: 'effort'; effort: Effort }
+  /** The ticket's own branch (Plan 8b), or the fact that building happened without one. */
+  | { kind: 'branch'; branch: string }
+  | { kind: 'no-branch' };
 
 export interface Ticket {
   id: string;

@@ -15,6 +15,10 @@ function labelFor(chip: Chip): string {
       return `RETRY ${chip.attempt}/${chip.limit}`;
     case 'effort':
       return chip.effort.toUpperCase();
+    case 'branch':
+      return chip.branch;
+    case 'no-branch':
+      return 'NO BRANCH';
   }
 }
 

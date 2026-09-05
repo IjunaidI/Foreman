@@ -17,6 +17,10 @@ function chipsFor(record: TicketRecord): Chip[] {
     chips.push({ kind: 'effort', effort: record.requirements.effort ?? 'standard' });
   }
   if (record.implNotes) chips.push({ kind: 'impl-notes', path: 'impl-notes.md' });
+  // Where the work is (Plan 8b). A branch once the store gave the ticket one;
+  // NO BRANCH when building happened in a project that is not a repository.
+  if (typeof record.ticket.branch === 'string') chips.push({ kind: 'branch', branch: record.ticket.branch });
+  else if (record.implNotes) chips.push({ kind: 'no-branch' });
   if (record.testReport) {
     chips.push({
       kind: 'test-report',
