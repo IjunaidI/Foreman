@@ -13,6 +13,8 @@ export interface StageInputs {
   /** `written_at` of impl-notes.md, when it has one. */
   implementedAt?: string;
   retry?: { attempt: number; limit: number };
+  /** Whether the ticket has shipped (Plan 9). Terminal: nothing below is consulted. */
+  shipped?: boolean;
 }
 
 /**
@@ -31,8 +33,11 @@ export interface StageInputs {
  * criterion passed, and the concern is for a person to read there.
  */
 export function deriveStage({
-  design, verdict, implemented, implementedAt, retry,
+  design, verdict, implemented, implementedAt, retry, shipped,
 }: StageInputs): StageId {
+  // A shipped ticket's work is on the project's branch and its worktree is
+  // gone. Nothing that happens to its files afterwards can walk it back.
+  if (shipped) return 'shipped';
   if (!design || !PASSING.has(design.verdict)) return 'ba';
   if (!implemented) return 'dev';
   if (!verdict) return 'qa';

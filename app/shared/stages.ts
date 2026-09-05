@@ -21,6 +21,7 @@ export const STAGES: readonly Stage[] = [
   { id: 'dev', label: 'Dev', empty: 'Nothing being built.' },
   { id: 'qa', label: 'QA', empty: 'Nothing under test.' },
   { id: 'review', label: 'Review', empty: 'Nothing awaiting sign-off.' },
+  { id: 'shipped', label: 'Shipped', empty: 'Nothing shipped yet.' },
 ];
 
 export const GATES: readonly Gate[] = [

@@ -82,3 +82,12 @@ describe('deriveStage', () => {
       .toBe('dev');
   });
 });
+
+describe('deriveStage after a ship (Plan 9)', () => {
+  it('is shipped, and stays shipped whatever the files say', () => {
+    expect(deriveStage({ design: gate('PASS'), implemented: true, verdict: gate('PASS', 'qa'), shipped: true })).toBe('shipped');
+    expect(deriveStage({ implemented: false, shipped: true })).toBe('shipped');
+    expect(deriveStage({ design: gate('PASS'), implemented: true, verdict: gate('FAIL', 'qa'), shipped: true })).toBe('shipped');
+  });
+});
+

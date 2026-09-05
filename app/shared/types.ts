@@ -1,6 +1,7 @@
 import type { Effort } from './ticketSchema';
 
-export type StageId = 'intake' | 'ba' | 'dev' | 'qa' | 'review';
+/** `shipped` is terminal (Plan 9): the ticket's work is on the project's branch and its worktree is gone. */
+export type StageId = 'intake' | 'ba' | 'dev' | 'qa' | 'review' | 'shipped';
 
 export type GateId = 'design' | 'verdict';
 
@@ -19,7 +20,9 @@ export type Chip =
   | { kind: 'effort'; effort: Effort }
   /** The ticket's own branch (Plan 8b), or the fact that building happened without one. */
   | { kind: 'branch'; branch: string }
-  | { kind: 'no-branch' };
+  | { kind: 'no-branch' }
+  /** Shipped (Plan 9): `pushed` says whether it also reached a remote. */
+  | { kind: 'shipped'; pushed: boolean };
 
 export interface Ticket {
   id: string;

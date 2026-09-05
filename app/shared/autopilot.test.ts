@@ -89,3 +89,19 @@ describe('tick', () => {
   });
 });
 
+describe('tick and a sync conflict (Plan 9)', () => {
+  it('starts Engineer at Review to resolve, naming the files', async () => {
+    const start = vi.fn((_r: unknown, _id: string, _opts: unknown) => true);
+    const conflicted = record('FM-007', {
+      stage: 'review',
+      gates: {
+        design: { verdict: 'PASS', at: '2026-09-02T09:00:00.000Z', by: 'auto' },
+        verdict: { verdict: 'PASS', at: '2026-09-02T10:00:00.000Z', by: 'qa' },
+      },
+      sync: { files: ['index.html', 'src/app.js'], main: 'abc', at: '' },
+    });
+    expect(await tick([conflicted], start, NOW, { isolated: true })).toEqual([{ id: 'FM-007', role: 'engineer' }]);
+    expect(start.mock.calls[0][2]).toEqual({ attempt: 0, limit: 3, task: 'resolve', files: ['index.html', 'src/app.js'] });
+  });
+});
+

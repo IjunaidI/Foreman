@@ -45,7 +45,46 @@ export interface TicketFile {
   branch?: string;
   /** The commit the branch was cut from. Plan 9's sync reads it. */
   base?: string;
+  /**
+   * The project-branch commit the last QA report was made against (Plan 9).
+   * Written by the store on every QA write in a git project. Staleness at
+   * ship time is derived from git, not from this; this is the record.
+   */
+  checked_against?: string;
+  /** A sync that hit conflicts. Engineer is next; `write_impl_notes` completes the merge and clears this. */
+  sync?: SyncConflict;
+  /** A sync whose fast re-check did not pass, or had no command to run. QA is next; its report clears this. */
+  recheck?: Recheck;
+  /** A ship in flight. Cleared however it ends. */
+  ship?: { started_at: string };
+  /** The ship, once done. A ticket with this is at the `shipped` stage for good. */
+  shipped?: Shipped;
   [key: string]: unknown;
+}
+
+export interface SyncConflict {
+  /** Paths with conflict markers, as git named them. */
+  files: string[];
+  /** The project-branch commit that was merged in. */
+  main: string;
+  at: string;
+}
+
+export interface Recheck {
+  main: string;
+  /** Why the fast path did not settle it: no recorded command, or what the command said. */
+  reason: string;
+  at: string;
+}
+
+export interface Shipped {
+  at: string;
+  /** The squash commit on the project's branch. Null when the project is not a repository, or the branch brought nothing new. */
+  commit: string | null;
+  /** The project branch it landed on. Null when the project is not a repository. */
+  onto: string | null;
+  pushed: 'pushed' | 'no-remote' | 'no-git' | 'failed';
+  push_error?: string;
 }
 
 export type CriterionStatus = 'verified' | 'failed' | 'not_verified';

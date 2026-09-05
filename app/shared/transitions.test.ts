@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canAdvance, retryExhausted, verdictOf, inFlight, manualRun, nextRun, stalled } from './transitions';
+import { canAdvance, retryExhausted, verdictOf, inFlight, manualRun, nextRun, stalled, shippable, nextShip } from './transitions';
 import type { TicketRecord } from './ticketSchema';
 import { gateAfter, stageIndex } from './stages';
 import type { Ticket } from './types';
@@ -209,3 +209,69 @@ describe('nextRun', () => {
     expect(nextRun(record({}, { malformed: { file: 'x', reason: 'y' } }), NOW)).toBeNull();
   });
 });
+
+describe('Review after a ship moved main (Plan 9)', () => {
+  const passed = (over: Partial<TicketRecord['ticket']> = {}) => record({
+    stage: 'review',
+    gates: {
+      design: { verdict: 'PASS', at: '2026-09-02T09:00:00.000Z', by: 'auto' },
+      verdict: { verdict: 'PASS', at: '2026-09-02T10:00:00.000Z', by: 'qa' },
+    },
+    branch: 'foreman/FM-001', worktree: '/x/.foreman-worktrees/app/FM-001',
+    ...over,
+  });
+
+  it('hands a conflicted sync to Engineer, by hand and on its own', () => {
+    const r = passed({ sync: { files: ['a.js'], main: 'abc', at: '' } });
+    expect(manualRun(r)).toBe('engineer');
+    expect(nextRun(r, NOW)).toBe('engineer');
+  });
+
+  it('hands a pending re-check to QA', () => {
+    const r = passed({ recheck: { main: 'abc', reason: 'no command', at: '' } });
+    expect(manualRun(r)).toBe('qa');
+    expect(nextRun(r, NOW)).toBe('qa');
+  });
+
+  it('offers nothing at Review otherwise, and nothing once shipped', () => {
+    expect(manualRun(passed())).toBeNull();
+    expect(manualRun(passed({ stage: 'shipped', shipped: { at: '', commit: 'c', onto: 'main', pushed: 'pushed' } }))).toBeNull();
+  });
+});
+
+describe('shippable and nextShip (Plan 9)', () => {
+  const at = (verdict: 'PASS' | 'CONCERNS' | 'WAIVED' | 'FAIL', by: 'qa' | 'human' = 'qa', over: Partial<TicketRecord['ticket']> = {}) => record({
+    stage: 'review',
+    gates: {
+      design: { verdict: 'PASS', at: '2026-09-02T09:00:00.000Z', by: 'auto' },
+      verdict: { verdict, at: '2026-09-02T10:00:00.000Z', by },
+    },
+    branch: 'foreman/FM-001',
+    ...over,
+  });
+
+  it('lets a person ship a PASS, a CONCERNS, or a WAIVED verdict at Review', () => {
+    expect(shippable(at('PASS'), NOW)).toEqual({ ok: true });
+    expect(shippable(at('CONCERNS'), NOW)).toEqual({ ok: true });
+    expect(shippable(at('WAIVED', 'human'), NOW)).toEqual({ ok: true });
+  });
+
+  it('refuses with a reason when the ticket is not ready, and says which', () => {
+    expect(shippable(at('FAIL'), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('verdict') });
+    expect(shippable(record({ stage: 'qa' }), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('Review') });
+    expect(shippable(at('PASS', 'qa', { sync: { files: ['a'], main: 'm', at: '' } }), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('conflicts') });
+    expect(shippable(at('PASS', 'qa', { recheck: { main: 'm', reason: '', at: '' } }), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('re-check') });
+    expect(shippable(at('PASS', 'qa', { ship: { started_at: '' } }), NOW)).toMatchObject({ ok: false, reason: 'Already shipping.' });
+    expect(shippable(at('PASS', 'qa', { run: { role: 'qa', started_at: '2026-09-02T11:59:00.000Z' } }), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('working') });
+    expect(shippable(at('PASS', 'qa', { stage: 'shipped', shipped: { at: '', commit: null, onto: null, pushed: 'no-git' } }), NOW)).toMatchObject({ ok: false, reason: 'Already shipped.' });
+  });
+
+  it('auto-ships only a fresh PASS by QA', () => {
+    expect(nextShip(at('PASS'), NOW)).toBe(true);
+    expect(nextShip(at('CONCERNS'), NOW)).toBe(false);
+    expect(nextShip(at('WAIVED', 'human'), NOW)).toBe(false);
+    expect(nextShip(at('PASS', 'human'), NOW)).toBe(false);
+    expect(nextShip(at('PASS', 'qa', { ship: { started_at: '' } }), NOW)).toBe(false);
+  });
+});
+

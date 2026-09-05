@@ -42,7 +42,12 @@ export function inFlight(record: TicketRecord, nowMs: number = Date.now()): bool
   return Number.isFinite(started) && nowMs - started < STALE_RUN_MS;
 }
 
-/** The role a person may start by hand from the modal. Follows the stage alone. */
+/**
+ * The role a person may start by hand from the modal. Follows the stage
+ * alone, with two cases at Review that a ship left behind (Plan 9): a merge
+ * with conflicts is Engineer's, and a re-check the fast path could not settle
+ * is QA's.
+ */
 export function manualRun(record: TicketRecord): RoleId | null {
   if (record.malformed) return null;
   switch (record.ticket.stage) {
@@ -53,9 +58,42 @@ export function manualRun(record: TicketRecord): RoleId | null {
       return 'engineer';
     case 'qa':
       return 'qa';
+    case 'review':
+      if (record.ticket.sync) return 'engineer';
+      if (record.ticket.recheck) return 'qa';
+      return null;
     default:
       return null;
   }
+}
+
+/** Verdicts a person may ship by hand. Auto-ship is narrower: see `nextShip`. */
+const SHIPPABLE: ReadonlySet<GateVerdict> = new Set<GateVerdict>(['PASS', 'CONCERNS', 'WAIVED']);
+
+/** Whether a person may ship this ticket now, with the reason when not. */
+export function shippable(record: TicketRecord, nowMs: number = Date.now()): { ok: true } | { ok: false; reason: string } {
+  const t = record.ticket;
+  if (record.malformed) return { ok: false, reason: 'This ticket could not be read.' };
+  if (t.shipped) return { ok: false, reason: 'Already shipped.' };
+  if (t.stage !== 'review') return { ok: false, reason: 'Not at Review yet.' };
+  const verdict = t.gates?.verdict?.verdict;
+  if (!verdict || !SHIPPABLE.has(verdict)) return { ok: false, reason: 'The verdict gate has not passed.' };
+  if (t.sync) return { ok: false, reason: 'Main moved and the merge has conflicts; Engineer resolves them first.' };
+  if (t.recheck) return { ok: false, reason: 'Main moved; QA re-checks the ticket first.' };
+  if (t.ship) return { ok: false, reason: 'Already shipping.' };
+  if (inFlight(record, nowMs)) return { ok: false, reason: 'A role is still working on it.' };
+  return { ok: true };
+}
+
+/**
+ * What the autopilot may ship on its own when the project's Auto-ship is on:
+ * a fresh PASS by QA. CONCERNS is for a person to read first; WAIVED means a
+ * person already has their hands on it.
+ */
+export function nextShip(record: TicketRecord, nowMs: number = Date.now()): boolean {
+  if (!shippable(record, nowMs).ok) return false;
+  const gate = record.ticket.gates.verdict;
+  return gate?.verdict === 'PASS' && gate.by === 'qa';
 }
 
 /**

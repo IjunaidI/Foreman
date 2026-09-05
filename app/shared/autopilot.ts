@@ -6,6 +6,9 @@ export interface RunOptions {
   /** Set when Engineer is re-run after a failed verdict; names the failure in the prompt. */
   attempt?: number;
   limit?: number;
+  /** Set when Engineer is started to resolve a sync conflict (Plan 9); `files` are the conflicted paths. */
+  task?: 'resolve';
+  files?: string[];
 }
 
 export interface TickOptions {
@@ -50,7 +53,10 @@ export async function tick(
     if (!role) continue;
     if (serialise && BUILDING.has(role) && building) continue;
     const retry = record.ticket.retry ?? { attempt: 0, limit: 3 };
-    if (await start(role, record.ticket.id, { attempt: retry.attempt, limit: retry.limit })) {
+    const resolve = role === 'engineer' && record.ticket.sync
+      ? { task: 'resolve' as const, files: record.ticket.sync.files }
+      : {};
+    if (await start(role, record.ticket.id, { attempt: retry.attempt, limit: retry.limit, ...resolve })) {
       started.push({ id: record.ticket.id, role });
       if (BUILDING.has(role)) building = true;
     }

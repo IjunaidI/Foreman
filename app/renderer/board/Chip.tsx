@@ -19,6 +19,8 @@ function labelFor(chip: Chip): string {
       return chip.branch;
     case 'no-branch':
       return 'NO BRANCH';
+    case 'shipped':
+      return chip.pushed ? 'SHIPPED' : 'SHIPPED · NOT PUSHED';
   }
 }
 

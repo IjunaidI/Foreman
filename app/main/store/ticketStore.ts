@@ -318,6 +318,7 @@ async function reconcile(root: string, id: string): Promise<void> {
     verdict: ticket.gates.verdict,
     ...(await implEvidence(dir)),
     retry: ticket.retry,
+    shipped: Boolean(ticket.shipped),
   });
   await writeTicketFile(root, id, ticket, body);
 }
@@ -443,6 +444,7 @@ export async function setDesignGate(
     verdict: ticket.gates.verdict,
     ...(await implEvidence(dir)),
     retry: ticket.retry,
+    shipped: Boolean(ticket.shipped),
   });
 
   await writeTicketFile(root, id, ticket, body);
@@ -660,6 +662,7 @@ export async function writeImplNotes(
     implemented: true,
     implementedAt: writtenAt,
     retry: ticket.retry,
+    shipped: Boolean(ticket.shipped),
   });
   await writeTicketFile(root, id, ticket, body);
 }
@@ -746,6 +749,7 @@ export async function writeTestReport(
     verdict: ticket.gates.verdict,
     ...(await implEvidence(dir)),
     retry: ticket.retry,
+    shipped: Boolean(ticket.shipped),
   });
   await writeTicketFile(root, id, ticket, body);
 }
