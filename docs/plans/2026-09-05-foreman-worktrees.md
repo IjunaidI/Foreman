@@ -159,3 +159,32 @@ changes anything — the store commits when notes are written.
 `~/.foreman-worktrees/foreman-demo/FM-001` on `foreman/FM-001` with two
 commits (`(engineer)`, `(qa)`); the demo's `master` unmoved and its tree
 clean; the branch chip on the card; main's log showing the worktree as `cwd`.
+
+---
+
+## Done 2026-09-05
+
+All eight tasks, seven commits on `main`, 507 → **567 tests**, typecheck
+clean. The guard became one python process (`hooks/guard-store.py`, with
+`guard-store.sh` as the wrapper `hooks.json` names) because the bash-and-
+python version spawned seven processes per decision and timed out its own
+suite; the piped tests in `app/main/guardStore.test.ts` cover every rule.
+
+### Verified live
+
+`~/foreman-demo` reset clean, one ticket seeded at BA ("Add a footer"), the
+app launched, no click after that.
+
+| Check | Result |
+|---|---|
+| Chain | BA 58 s → Engineer 60 s → QA 84 s; **intake to Review in 3 min 25 s**, `retry.attempt` 0, both gates PASS. |
+| Worktree | `~/.foreman-worktrees/foreman-demo/FM-001` on `foreman/FM-001`, created at Engineer's `prepare_run`; `worktree`, `branch`, `base` on `ticket.md`; `git worktree list` shows the project and the one worktree. |
+| Session cwd | Main's log: `engineer starting: … Your working directory is the ticket's worktree at …/FM-001. Work only inside it.` The same sentence for QA. |
+| Commits | One commit on the branch, `FM-001: Add a footer (engineer)`, four files, attributed to the person's git identity; `impl-notes.md` carries its sha. QA changed nothing on disk, so no QA commit and no `commit` on the report — the "nothing to commit means no commit" rule, live. |
+| Project untouched | `master` still at `4a6f6e8`; `git status` in the project shows only the untracked `.foreman/`. The worktree is clean after both roles. |
+| Guard | One `denied: Bash` during QA; QA still reported PASS with evidence citing `git diff 4a6f6e8..HEAD`, which the git rule allows. |
+| Board | The branch chip `foreman/FM-001` on the card while Engineer worked and at Review; `Engineer working · 12s` above it. |
+| Effort | BA declared `small`; the store raised it to `standard` (three criteria). |
+
+Seen, not fixed: the Review card is clipped at the board's right edge (the
+stamp is cut off). Layout, Plan 10.

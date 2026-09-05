@@ -253,6 +253,22 @@ The session's cwd is still the workspace (host contract), so the prompt says:
 the wrong copy of a file will build against stale code and QA will catch it —
 but writes are.
 
+### As built in the app (2026-09-05)
+
+A16 removed the host limit this section worked around. The worktree is the
+session's `cwd` (`prepare_run` returns it; `runs.ts` passes it to the runner),
+so the prompt says only *"Your working directory is the ticket's worktree at
+`<path>`. Work only inside it."* The guard reads the path from
+`FOREMAN_WORKTREE` in the spawn env, the way it reads `FOREMAN_ROLE`, and
+denies a write that resolves outside *that* worktree — exact, not
+marker-shaped, so FM-001 cannot write into FM-002's checkout — with relative
+targets resolved against the payload's `cwd` and a leading `cd`. It also
+denies Engineer and QA any git subcommand that moves refs or the tree,
+because "agents never run git" had no enforcement. The autopilot's
+one-at-a-time rule stays for a project that is not a repository and is off
+for one that is (`tick(…, { isolated })`, answered by `headOf(project)` each
+tick). Plan: `docs/plans/2026-09-05-foreman-worktrees.md`.
+
 ### Costs accepted
 
 - A worktree has no `node_modules`. `engineer.md` says: if the project has a

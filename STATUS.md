@@ -1,14 +1,13 @@
 # Foreman — Status
 
-**Updated:** 2026-09-04 (roadmap for chat, memory, worktrees added the same day)
-**Branch:** `main`, S3 merged (`f62eade`); the deletions in step 2 below are
-the one S3 item left. **Nothing has ever been pushed**; `git push` is blocked by the
-auto-mode classifier in every agent session so far, so push from a terminal.
-**Phase:** **Foreman is its own Electron app**, and S3 has cut the last
-references to the old host. Next is Plan 8b (worktrees) on the new shell, then
-9 (ship) and 10 (the face).
-**State:** 507 tests passing, typecheck clean, `npm run dev` runs the app,
-`npm run dist` packages it unsigned.
+**Updated:** 2026-09-05 (Plan 8b done and verified live; S3 deletions done)
+**Branch:** `main`. **Nothing has ever been pushed**: `git push` fails from an
+agent session with `could not read Username` (no credential helper reaches
+it), so push from a terminal.
+**Phase:** **Foreman is its own Electron app** and every ticket now builds in
+its own worktree (Plan 8b). Next is Plan 9 (ship), then 10 (the face).
+**State:** 567 tests passing, typecheck clean, `npm run dev` runs the app,
+`npm run dist` packages it unsigned (the DMG on disk predates 8b).
 
 ---
 
@@ -21,18 +20,12 @@ amendments A11–A16 in `docs/spec/foreman-rev2.md` for the direction.
 **First two minutes:**
 
 1. **Push.** `git log --oneline origin/main..HEAD`, then `git push origin main`
-   from a terminal. The agent classifier blocks it.
-2. **Finish S3's deletions if `extension/` still exists.** The classifier
-   blocked bulk deletion in the S3 session, so these are run by hand:
-
-   ```bash
-   cd ~/Documents/GitHub/Foreman
-   git rm -r -q extension app/spike .claude/skills/running-foreman/headless.mjs .claude/skills/verifying-host-contracts
-   rm -f ~/Documents/GitHub/nimbalyst/packages/extensions/foreman     # the symlink
-   git commit -m "chore: S3 deletions — extension/, the spike, the host skill"
-   ```
-
-   Then the final S3 check must hold:
+   from a terminal. An agent session has no GitHub credentials.
+2. **One S3 leftover needs a terminal:** the symlink
+   `~/Documents/GitHub/nimbalyst/packages/extensions/foreman` is TCC-blocked
+   for agent shells (`rm` says `Operation not permitted`). Delete it by hand.
+   The `extension/` tree, the spike and the host skill were removed on
+   2026-09-05 (`a50a264`). The S3 reference check still holds:
 
    ```bash
    grep -ril nimbalyst --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=graphify-out --exclude-dir=dist --exclude-dir=out .
@@ -113,7 +106,7 @@ Export a session as markdown.
 | S1 | Standalone spike: BA through the SDK from Node | **passed 2026-09-03** |
 | S2 | Standalone shell: Electron main + renderer to parity | **complete 2026-09-04** |
 | S3 | Cutover: delete `extension/`, no host reference outside `NOTICE` and history | **done 2026-09-04**, deletions pending a terminal |
-| 8b | Worktrees: branch and worktree per ticket, commits, guard | not started |
+| 8b | Worktrees: branch and worktree per ticket, commits, guard, no serialising | **complete 2026-09-05**, verified live |
 | 9 | Ship: sync with main, re-check, squash merge, push, signing | not started |
 | 10 | The face: plain language, restructured ticket, visual pass | not started |
 
@@ -122,10 +115,11 @@ Plans 5 and 6 were folded into 8 and 9.
 - Spec of record: `docs/spec/foreman-rev2.md` (A1–A16; A16 is the app)
 - Kickoff for the app: `docs/2026-09-03-standalone-kickoff.md`
 - S2 plan: `docs/plans/2026-09-04-foreman-standalone-shell.md`
-- Plan 8b draft: `docs/plans/2026-09-03-foreman-worktrees.md` (written for
-  the host; its session section shrinks to "pass the worktree as `cwd`")
+- Plan 8b: `docs/plans/2026-09-05-foreman-worktrees.md` (the app version, with
+  the live record); `2026-09-03-foreman-worktrees.md` is the host-era draft it
+  superseded
 - Plan 8 design: `docs/specs/2026-09-02-foreman-autopilot-design.md` (8b is
-  the Worktrees section)
+  the Worktrees section, with an "as built" note)
 - Plan 7 design and plan: `docs/specs/2026-09-02-foreman-right-sizing-design.md`,
   `docs/plans/2026-09-02-foreman-right-sizing.md`
 - Earlier designs and plans: `docs/specs/`, `docs/plans/`, by date
@@ -133,7 +127,7 @@ Plans 5 and 6 were folded into 8 and 9.
 
 Source layout is in `CLAUDE.md`.
 
-## Next: Plan 8b, then 9, then 10, then the features no plan owns yet
+## Next: Plan 9, then 10, then the features no plan owns yet
 
 Why the Rev 3 redirect, in one paragraph: a real "update readme" ticket once
 produced 26 criteria and 12 assumptions, nothing moved between stages without
@@ -142,16 +136,6 @@ what an agent was doing, and nothing ever reached git. The audience is a
 non-technical person, so every one of those is a defect. Plans 7 and 8a fixed
 the first four.
 
-- **Plan 8b — Worktrees.** Branch and worktree per ticket beside the project,
-  the store commits on every role write, the guard confines Engineer and QA to
-  the worktree path. Removes the one-ticket-at-a-time rule 8a needed. **The
-  draft plan needs a rewrite pass before execution**: it was written for the
-  host, so it names `extension/` paths, carries a superpowers header, and
-  works around a session having no working directory. The runner now takes
-  the worktree as `cwd`, so its session section shrinks to that and its guard
-  section to defense in depth; the store and board sections survive. Read
-  `GitWorktreeService.ts` in `~/Documents/GitHub/nimbalyst-latest` as
-  reference before writing the store side.
 - **Plan 9 — Ship.** Sync against main, conflict resolution by Engineer, fast
   re-check by recorded command with full QA as fallback, squash merge, push,
   re-sync of other Ready tickets, the auto-ship toggle, no-git and no-remote.
@@ -181,8 +165,7 @@ surface needs a written reason).
 - **Remote or mobile board.** Recorded in A16 as a later, small, read-only
   feature over `.foreman/`. No plan.
 
-**Recommended order:** the two terminal items (deletions, push) → 8b rewritten
-for the app → 9, because nothing a person builds leaves its worktree until a
+**Recommended order:** push → 9, because nothing a person builds leaves its worktree until a
 ticket can ship → A17 and A18 written as amendments → chat (Plan 12) before
 the face (Plan 10), since Plan 10 restyles the ticket and should know chat is
 part of it → memory (Plan 11) wherever the audience needs it first.
@@ -197,6 +180,28 @@ part of it → memory (Plan 11) wherever the audience needs it first.
   `agent_type` and `FOREMAN_ROLE`, verified live.
 - Tool names are `mcp__foreman__<tool>` and agents register as
   `foreman:<name>`. A guessed name fails silently.
+
+## Verified live for Plan 8b (2026-09-05)
+
+One ticket on `~/foreman-demo`, seeded at BA, no click after launch. The full
+table is in `docs/plans/2026-09-05-foreman-worktrees.md`; the shape:
+
+| Check | Result |
+|---|---|
+| Chain | Intake → Review in **3 min 25 s** (BA 58 s, Engineer 60 s, QA 84 s), both gates PASS, `attempt` 0. |
+| Worktree | `~/.foreman-worktrees/foreman-demo/FM-001` on `foreman/FM-001`, created at Engineer's `prepare_run`, recorded on the ticket with `base`. The session's `cwd`, named in the prompt. |
+| Commits | `FM-001: Add a footer (engineer)`, four files, sha on `impl-notes.md`. QA changed nothing on disk, so no QA commit — the store never writes an empty one. |
+| Project | `master` unmoved, tree clean but for the untracked `.foreman/`. |
+| Guard | One `denied: Bash` on QA, which still passed with evidence. The guard is now one python process (`hooks/guard-store.py`); the bash version spawned seven per call. |
+| Board | Branch chip on the card during and after building. The Review card is clipped at the right edge — Plan 10. |
+
+What 8b changed that the next plan relies on: `prepare_run` answers
+`{ cwd, worktree?, branch? }`; `ticket.md` carries `worktree`, `branch`,
+`base`; `impl-notes.md` and `test-report.md` carry `commit` when the store
+committed; `buildSpawnEnv` puts `FOREMAN_WORKTREE` in the env and the guard
+confines writes to exactly that path; `tick` takes `isolated` and main answers
+it from `headOf(project)`; agents are denied any git that moves refs or the
+tree. A worktree is never removed yet — that is Plan 9's.
 
 ## Verified live for S2 (2026-09-04)
 
@@ -455,9 +460,11 @@ rebuild line in Bash output proves nothing about the Claude Code hooks.
   `.foreman/FM-001` at Review, `README.md` with 221 uncommitted insertions
   from two Engineer runs, and an untracked `scripts/__tests__/`. Nothing ships
   until Plan 9; clean up or keep as the first real ship candidate.
-- **`~/foreman-demo`** has FM-001 at Review (`attempt: 1`) from the S2 FAIL
-  loop. `cd ~/foreman-demo && git checkout . && rm -rf .foreman` resets it.
-- `dist/` holds an unsigned DMG that predates the orphan-touch fix.
-- **A dev instance was launched on 2026-09-04** (`npm run dev` on
-  `~/foreman-demo`, CDP on 9222) after the S3 merge and left running. Kill it
-  and wait for the process to vanish before launching another.
+- **`~/foreman-demo`** has FM-001 at Review from the 8b live run, with its
+  worktree at `~/.foreman-worktrees/foreman-demo/FM-001` on `foreman/FM-001`.
+  Reset: `cd ~/foreman-demo && git checkout . && git clean -fd && rm -rf
+  .foreman && git worktree remove --force ~/.foreman-worktrees/foreman-demo/FM-001 && git branch -D foreman/FM-001`.
+- `dist/` holds an unsigned DMG that predates the orphan-touch fix and 8b.
+- No dev instance is running (the 8b session killed its own). Launch from
+  the Foreman repo, never from the demo: `npx` in another directory pulls a
+  global electron-vite that cannot find Electron.

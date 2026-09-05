@@ -1,5 +1,10 @@
 # Foreman Worktrees (Plan 8b) Implementation Plan
 
+> **Superseded 2026-09-05** by `2026-09-05-foreman-worktrees.md`, the same
+> plan rewritten for the app: the worktree is the session's `cwd`, the guard
+> reads `FOREMAN_WORKTREE`, and the autopilot takes `isolated`. Kept for the
+> reasoning; the paths below are the extension era's.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Every ticket that reaches Engineer gets its own branch and git worktree beside the workspace; the store commits each role's work; Engineer and QA are confined to the worktree by the guard; and because tickets no longer share files, the one-ticket-at-a-time rule 8a needed goes away.
