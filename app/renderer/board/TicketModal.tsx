@@ -11,6 +11,7 @@ import { useTicketDetail } from './useTicketDetail';
 import { startRole, type RoleId } from './agentSession';
 import { STAGES } from '../../shared/stages';
 import { manualRun, inFlight, shippable } from '../../shared/transitions';
+import { replyDue } from '../../shared/autopilot';
 import { ShipSection } from './ShipSection';
 import { onChanged as onStoreChanged } from './foremanClient';
 import { ActivityFeed } from './ActivityFeed';
@@ -157,6 +158,8 @@ export function TicketModal({
               startRole(nextRole, ticket.id, {
                 attempt: retry.attempt, limit: retry.limit,
                 ...(nextRole === 'engineer' && ticket.sync ? { task: 'resolve' as const, files: ticket.sync.files } : {}),
+                // A BA started by hand after the person wrote is answering them too (Plan 12).
+                ...(nextRole === 'ba' && replyDue(record) ? { task: 'reply' as const } : {}),
               })
                 .then((r) => {
                   if (r.started) { onChanged(); return; }

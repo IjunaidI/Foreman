@@ -39,6 +39,11 @@ const SHAPES: Record<StoreToolName, ZodRawShape> = {
     })).optional().describe('Open questions'),
     reason: z.string().optional().describe('Required when completeness is blocked'),
     context: z.string().optional().describe('Background prose'),
+    // Seen live (Plan 12): four BA runs "forgot" reply. Three of them had
+    // sent it; this shape had no such key, and zod dropped it on the way in.
+    // The MCP schema is the contract the agent reads; TOOL_DESCRIPTORS is
+    // the board's. server.test.ts keeps them agreeing.
+    reply: z.string().optional().describe("A sentence or two to the person, in the ticket's chat: what changed and what you decided. Required whenever the last chat message is the person's; omit only on a first run."),
     effort: z.enum(['small', 'standard', 'full']).optional()
       .describe('How much process this ticket needs. Decide it first. The store raises it if your counts exceed its cap; it never lowers it.'),
   },

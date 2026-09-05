@@ -383,6 +383,16 @@ describe('TicketModal and the chat (Plan 12)', () => {
     expect(call).not.toHaveBeenCalledWith('send_message', expect.anything());
   });
 
+  it('starts BA by hand with the reply task when the person spoke last', async () => {
+    const call = backend({
+      get_ticket: () => rec({ ticket: { ...rec().ticket, stage: 'ba' }, requirements: { ...rec().requirements!, questions: [] }, chat: { messages: [...chat.messages, { id: 'M-3', from: 'person', at: '', text: 'Three.' }] } }),
+      start_run: () => ({ started: true }),
+    });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Run BA' }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('start_run', expect.objectContaining({ role: 'ba', id: 'FM-003', task: 'reply' })));
+  });
+
   it('shows BA reading the message while its run is on the ticket', async () => {
     backend({
       get_ticket: () => rec({ chat, ticket: { ...rec().ticket, stage: 'ba', run: { role: 'ba', started_at: new Date().toISOString() } } }),

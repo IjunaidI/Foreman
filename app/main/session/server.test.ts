@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { roleToolDefinitions, createRoleServer } from './server';
 import { ROLES } from './roles';
-import type { ToolTable } from '../tools';
+import { TOOL_DESCRIPTORS, type ToolTable } from '../tools';
 
 function fakeTools(over: Partial<Record<string, (a: unknown) => Promise<unknown>>> = {}): ToolTable {
   const t: Record<string, (a: unknown) => Promise<unknown>> = {
@@ -48,5 +48,23 @@ describe('roleToolDefinitions', () => {
 describe('createRoleServer', () => {
   it('is named foreman, so tools are mcp__foreman__<name>', () => {
     expect(createRoleServer('qa', fakeTools()).name).toBe('foreman');
+  });
+});
+
+describe('the server\'s shapes and the descriptors agree (Plan 12)', () => {
+  // The MCP schema is the contract the agent reads, and zod strips any key it
+  // does not name. Seen live: `reply` was in the descriptor and not in the
+  // shape, so three BA runs sent a reply that never reached the store.
+  it('names in every role\'s shape exactly the properties the descriptor declares', () => {
+    const seen = new Set<string>();
+    for (const role of Object.keys(ROLES) as Array<keyof typeof ROLES>) {
+      for (const def of roleToolDefinitions(role, {} as ToolTable)) {
+        if (seen.has(def.name)) continue;
+        seen.add(def.name);
+        const descriptor = TOOL_DESCRIPTORS.find((t) => t.name === def.name)!;
+        const declared = Object.keys((descriptor.inputSchema as { properties: Record<string, unknown> }).properties).sort();
+        expect(Object.keys(def.shape).sort(), def.name).toEqual(declared);
+      }
+    }
   });
 });
