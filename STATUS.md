@@ -154,6 +154,14 @@ The person listed three features they expect. None has a design, an
 amendment, or a plan; each needs one before it is built (A11: a new human
 surface needs a written reason).
 
+**A17 and A18 are drafted** in the spec as of 2026-09-05, each marked
+*proposed* with a recommendation: memory is a distilled `.foreman/memory.md`
+written by main at ship time from what tickets proved, read by every role
+through one store tool; chat is with BA only and every message is intake,
+with a message after the design gate being a recall. **The person confirms or
+amends them before Plans 11 and 12 are designed.** The paragraphs below are
+the state before the drafts.
+
 - **Chat inside a ticket.** Nothing owns it. The nearest surfaces today are
   the intake box, the answer-a-question flow, and the activity feed, all
   one-way. The open decision is what the chat *is*: a conversation with BA

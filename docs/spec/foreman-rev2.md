@@ -383,3 +383,76 @@ not own. So Foreman is an Electron app of its own.
   is Plan 9's.
 
 The only upstream after this is the SDK, pinned exactly and bumped on purpose.
+
+## A17. Memory is what a project's tickets already recorded — **proposed**
+
+**Drafted 2026-09-05, after Plans 8b and 9a. Not yet confirmed by the person.
+Supersedes §6 and A3's reuse of the host's memory engine, which A16 removed.**
+
+Today nothing carries context from one ticket to the next. Every BA reads
+the repository from scratch; every Engineer rediscovers the test command;
+every QA re-derives where the tests live. The typed hand-off files under
+`.foreman/<id>/` are the only memory, and they are per ticket.
+
+- **What is remembered.** Only what a ticket already proved: the assumptions
+  BA recorded with their basis, the decisions Engineer wrote in its notes,
+  the command QA ran, and the files each role touched. Nothing is written
+  from a model's summary of itself; a memory is a fact with a ticket id
+  behind it.
+- **Where it lives.** `.foreman/memory.md`, in the project, beside the
+  tickets, written by main at ship time (constraint 9: main is the only
+  writer). One section per kind — *how this project is checked*, *how it is
+  laid out*, *decisions taken* — each line ending in the ticket that
+  established it. Git history is its audit trail like everything else in
+  `.foreman/`.
+- **How a role reads it.** A store tool, `get_project_memory`, granted to
+  all three roles and named first in each rubric's run. BA reads it before
+  the repository, so a decision taken on FM-003 is not re-litigated on
+  FM-009; Engineer and QA read it before looking for the test command.
+- **How it stays honest.** A line is dropped when its ticket is recalled
+  (the assumption was wrong) and rewritten when a later ticket contradicts
+  it, with the newer ticket id. A person can delete any line; the file is
+  theirs to read and prune, and the board shows it under the project name.
+- **Nothing crosses projects.** A person's second project starts empty. A
+  memory that travels between projects is a preference, and preferences
+  are Plan 10's intake, not this.
+
+**Why not a memory engine:** the failure this guards against is a role
+acting on something nobody can trace. A distilled file with ticket ids is
+checkable in a way an embedding store is not, and it costs no new process.
+
+Plan 11 gets its own design when this is confirmed.
+
+## A18. Chat is with BA, and every message is intake — **proposed**
+
+**Drafted 2026-09-05. Not yet confirmed by the person. A new human surface,
+so A11 requires the reason: today the only way to change your mind about a
+ticket is `Send back to BA` with a reason box, which is a form, not a
+conversation, and it exists only after the design gate.**
+
+- **What the chat is.** A conversation with BA about what the ticket should
+  do. It is not a way to steer Engineer or QA mid-run: the criteria are the
+  contract every role builds and checks against, and a message that changes
+  them is a change of requirements, which is BA's job. Steering a build is a
+  new ticket or a send-back, never a whisper to the Engineer.
+- **Where it lives.** `.foreman/<id>/chat.md`, one entry per message, each
+  with who said it and when. BA's questions and the person's answers are
+  entries in it too, so the answer-a-question flow becomes one case of the
+  chat rather than a separate surface.
+- **What a message does.** At BA, it starts BA with the message; BA revises
+  the requirements and either asserts completeness again or asks back. After
+  the design gate, it is a recall with the message as the reason: the
+  ticket returns to BA, BA revises, and the loop runs on from there — an
+  Engineer already at work finishes its run and its notes are simply older
+  than the new verdict will be. At Review or Shipped, a message that asks
+  for more is a new ticket, and the chat says so and offers to create it
+  with the message as its summary.
+- **What it never does.** It never advances a ticket. Silence never advances
+  (A10) and neither does a message: only BA asserting completeness with no
+  open question does, exactly as now.
+- **On screen.** The chat is the ticket's first section, above the criteria,
+  because for the audience in A11 it is the thing they came to do. BA's
+  questions appear there as messages. Plan 10 restyles the ticket knowing
+  this.
+
+Plan 12 gets its own design when this is confirmed, and precedes Plan 10.
