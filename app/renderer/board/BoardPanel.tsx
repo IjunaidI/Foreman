@@ -45,7 +45,7 @@ export function BoardPanel({
     <div className="foreman-root">
       <Masthead
         workspaceName={projectName || 'Project'}
-        open={tickets.length}
+        open={tickets.filter((t) => t.ticket.stage !== 'shipped').length}
         blocked={tickets.filter(isHeld).length}
         auto={auto}
         onToggleAuto={onToggleAuto}

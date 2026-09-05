@@ -81,3 +81,12 @@ describe('BoardPanel', () => {
     setForemanBridge(null);
   });
 });
+
+describe('the masthead tally after a ship (Plan 9)', () => {
+  it('does not count a shipped ticket as open', () => {
+    const shipped = rec();
+    shipped.ticket = { ...shipped.ticket, id: 'FM-009', stage: 'shipped', shipped: { at: '', commit: 'c', onto: 'main', pushed: 'pushed' } };
+    render(<BoardPanel projectName="project" tickets={[rec(), shipped]} error={null} onRetry={() => {}} />);
+    expect(screen.getByText(/1 open/)).toBeInTheDocument();
+  });
+});

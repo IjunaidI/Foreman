@@ -10,7 +10,8 @@
     "dist": "electron-vite build && electron-builder --mac",
     "test": "vitest",
     "test:run": "vitest --run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dist:signed": "electron-vite build && electron-builder --mac --config electron-builder.signed.yml"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
@@ -39,6 +40,6 @@
     "yaml": "^2.9.0"
   },
   "main": "out/main/index.js",
-  "description": "Drives Claude Code through a gated BA → Engineer → QA pipeline.",
+  "description": "Drives Claude Code through a gated BA \u2192 Engineer \u2192 QA pipeline.",
   "author": "Foreman"
 }

@@ -275,3 +275,20 @@ describe('shippable and nextShip (Plan 9)', () => {
   });
 });
 
+describe('stalled and a ticket BA held on purpose', () => {
+  const ended = { role: 'ba' as const, started_at: '2026-09-02T09:10:00.000Z', ended_at: '2026-09-02T09:20:00.000Z' };
+  it('is false for a block with a reason, and for an open question — those are results', () => {
+    const blocked = record({ stage: 'ba', gates: {}, updated: '2026-09-02T09:15:00.000Z', runs: [ended] }, {
+      requirements: { completeness: 'blocked', reason: 'no shortcuts exist', criteria: [], questions: [], assumptions: [] },
+    });
+    expect(stalled(blocked)).toBe(false);
+    expect(nextRun(blocked, NOW)).toBeNull();
+    const asked = record({ stage: 'ba', gates: {}, updated: '2026-09-02T09:15:00.000Z', runs: [ended] }, {
+      requirements: { completeness: 'partial', criteria: [], assumptions: [], questions: [{ id: 'Q-1', asked_by: 'ba', asked_at: '', text: '?', answer: null, answered_at: null }] },
+    });
+    expect(stalled(asked)).toBe(false);
+  });
+  it('is still true when BA ran and wrote nothing at all', () => {
+    expect(stalled(record({ stage: 'ba', gates: {}, updated: '2026-09-02T09:00:00.000Z', runs: [ended] }, { requirements: null }))).toBe(true);
+  });
+});

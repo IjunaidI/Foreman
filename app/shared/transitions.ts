@@ -106,10 +106,22 @@ export function nextShip(record: TicketRecord, nowMs: number = Date.now()): bool
 export function stalled(record: TicketRecord): boolean {
   const role = manualRun(record);
   if (!role) return false;
+  // A ticket BA held on purpose — a question, or a block with its reason — is
+  // a result, not a stall. Seen live: a blocked ticket read "BA stopped
+  // without a result" while its requirements said exactly why it stopped.
+  if (role === 'ba' && heldByBA(record)) return false;
   const runs = record.ticket.runs ?? [];
   const last = runs[runs.length - 1];
   if (!last || last.role !== role || !last.ended_at) return false;
   return record.ticket.updated <= last.ended_at;
+}
+
+/** Whether BA left the ticket waiting on a person: an open question or a block. */
+export function heldByBA(record: TicketRecord): boolean {
+  const requirements = record.requirements;
+  if (!requirements) return false;
+  if (requirements.completeness === 'blocked') return true;
+  return (requirements.questions ?? []).some((q) => q.answer === null || q.answer === undefined);
 }
 
 /**

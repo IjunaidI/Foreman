@@ -1,0 +1,11 @@
+# Plan 9b: the signed, notarised build. Extends the unsigned config; nothing
+# here is read by `npm run dist`. Requires, in the environment:
+#   CSC_NAME                    the Developer ID Application certificate's name
+#   APPLE_ID                    the Apple ID that owns the team
+#   APPLE_APP_SPECIFIC_PASSWORD an app-specific password for that Apple ID
+#   APPLE_TEAM_ID               the ten-character team id
+# electron-builder reads CSC_NAME itself; the notarize block reads the rest.
+extends: ./electron-builder.yml
+mac:
+  identity: null # overridden by CSC_NAME when it is set; kept so the file parses without it
+  notarize: true
