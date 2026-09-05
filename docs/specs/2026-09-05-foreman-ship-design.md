@@ -1,6 +1,6 @@
 # Foreman Ship — Design (Plan 9)
 
-**Status:** drafted 2026-09-05, after Plan 8b landed and was verified live.
+**Status:** 9a implemented and verified live 2026-09-05 (see the plan's Done section); 9b (signing) needs the person's credentials.
 **Implements:** spec A13's last two bullets (sync at Ready, re-check, squash
 merge, push, remove the worktree, the auto-ship toggle, no-git and no-remote
 handled) under A11 (the default is unattended and every stop has a reason).
