@@ -6,6 +6,7 @@ import { deriveStage } from './stageDecision';
 import { criterionHash } from './hash';
 import { verdictFromResults, worseOf } from './verdictDecision';
 import { resolveEffort, isEffort } from './effortDecision';
+import { ensureWorktree, commitAll } from './worktree';
 import type {
   TicketFile, RequirementsFile, TicketRecord, Criterion, Question, GateRecord,
   Completeness, Assumption, ImplNotesFile, TestReportFile, CriterionResult, RunRecord,
@@ -476,21 +477,55 @@ export async function recallTicket(root: string, id: string, reason: string): Pr
 const ROLES: ReadonlySet<string> = new Set(['ba', 'engineer', 'qa']);
 const RUN_HISTORY = 20;
 
+/** Where a role's session works. `worktree` and `branch` are present only when the store gave it one. */
+export interface RunPlace {
+  cwd: string;
+  worktree?: string;
+  branch?: string;
+}
+
 /**
- * Record that a role's session is starting and say where it works. In Plan 8a
- * that is always the workspace; Plan 8b answers with the ticket's worktree for
- * Engineer and QA. Withheld from agents: an agent that could mark itself
- * running could also hide itself.
+ * Record that a role's session is starting and say where it works: the
+ * project for BA, the ticket's worktree for Engineer and QA when the project
+ * is a git repository (Plan 8b, spec A13). The worktree is created on the
+ * first such call and recorded on the ticket with its branch and base, so
+ * `get_ticket` can tell the role where to work and Plan 9 can sync it.
+ * Withheld from agents: an agent that could mark itself running could also
+ * hide itself.
  */
-export async function prepareRun(root: string, id: string, role: RoleId): Promise<{ cwd: string }> {
+export async function prepareRun(root: string, id: string, role: RoleId): Promise<RunPlace> {
   if (!ROLES.has(role)) throw new Error(`Unknown role: ${String(role)}`);
   const dir = ticketDir(root, id);
   const { data: ticket, body } = parseFrontmatter<TicketFile>(
     await readFile(path.join(dir, TICKET), 'utf8')
   );
+
+  let place: RunPlace = { cwd: root };
+  if (role !== 'ba') {
+    const wt = await ensureWorktree(root, id);
+    if (wt) {
+      ticket.worktree = wt.worktree;
+      ticket.branch = wt.branch;
+      ticket.base = wt.base;
+      place = { cwd: wt.worktree, worktree: wt.worktree, branch: wt.branch };
+    }
+  }
+
   ticket.run = { role, started_at: now() };
   await writeTicketFile(root, id, ticket, body, { touch: false });
-  return { cwd: root };
+  return place;
+}
+
+/**
+ * The store's commit of a role's work — the record that the notes about to be
+ * written describe what is on the branch. Runs before the notes are written,
+ * so a git failure leaves the ticket where it was. A ticket with no worktree
+ * has nothing to commit.
+ */
+async function commitRoleWork(ticket: TicketFile, role: RoleId): Promise<string | undefined> {
+  if (typeof ticket.worktree !== 'string') return undefined;
+  const sha = await commitAll(ticket.worktree, `${ticket.id}: ${ticket.title} (${role})`);
+  return sha ?? undefined;
 }
 
 /** Close the run in flight, keeping it in `runs` with the session that ran it. */
@@ -600,6 +635,8 @@ export async function writeImplNotes(
     throw new Error(`No such criteria on ${id}: ${unknown.join(', ')}`);
   }
 
+  const commit = await commitRoleWork(ticket, 'engineer');
+
   const existing = await readRoleFile<Record<string, unknown>>(dir, IMPL_NOTES);
   const writtenAt = now();
   const data: Record<string, unknown> = {
@@ -607,7 +644,10 @@ export async function writeImplNotes(
     covers: input.covers,
     written_at: writtenAt,
   };
-  if (input.branch?.trim()) data.branch = input.branch.trim();
+  if (typeof ticket.branch === 'string') data.branch = ticket.branch;
+  else if (input.branch?.trim()) data.branch = input.branch.trim();
+  if (commit) data.commit = commit;
+  else delete data.commit;
 
   await writeAtomic(
     path.join(dir, IMPL_NOTES),
@@ -669,8 +709,10 @@ export async function writeTestReport(
   const criteria = requirements.criteria ?? [];
   const verdict = worseOf(input.verdict, verdictFromResults(criteria, results));
 
+  const commit = await commitRoleWork(ticket, 'qa');
   const reportData: Record<string, unknown> = { verdict, results };
   if (input.command?.trim()) reportData.command = input.command.trim();
+  if (commit) reportData.commit = commit;
   await writeAtomic(
     path.join(dir, TEST_REPORT),
     serializeFrontmatter(reportData, input.notes ? `\n${input.notes}\n` : '')

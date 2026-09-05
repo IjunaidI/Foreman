@@ -35,6 +35,16 @@ export interface TicketFile {
   retry: { attempt: number; limit: number };
   run?: RunRecord;
   runs?: RunRecord[];
+  /**
+   * Where Engineer and QA work (Plan 8b, spec A13). Set by `prepare_run` on
+   * the first such run in a git project, and absent when the project is not
+   * a repository — the roles then work in the project itself.
+   */
+  worktree?: string;
+  /** `foreman/<id>`. */
+  branch?: string;
+  /** The commit the branch was cut from. Plan 9's sync reads it. */
+  base?: string;
   [key: string]: unknown;
 }
 
@@ -130,8 +140,10 @@ export interface ImplNotesFile {
    * criterion nobody wrote.
    */
   covers: string[];
-  /** The branch the work sits on. Optional until worktrees land (Plan 8, spec A13). */
+  /** The branch the work sits on. The store fills it from the ticket when there is a worktree. */
   branch?: string;
+  /** The store's commit of the worktree when these notes were written. Absent when nothing had changed. */
+  commit?: string;
   /** Set by the store on every write. `deriveStage` compares it with the verdict's `at`. */
   written_at?: string;
   [key: string]: unknown;
@@ -147,6 +159,8 @@ export interface TestReportFile {
   results: CriterionResult[];
   /** The command a person can re-run to reproduce this. */
   command?: string;
+  /** The store's commit of the worktree when this report was written. Absent when nothing had changed. */
+  commit?: string;
   [key: string]: unknown;
 }
 

@@ -47,7 +47,7 @@ export const TOOL_DESCRIPTORS = [
   { name: 'set_design_gate', description: 'Record a human decision on the design gate.', inputSchema: obj({ id: str('Ticket id'), verdict: str('PASS | CONCERNS | FAIL | WAIVED'), reason: str('Required for WAIVED') }, ['id', 'verdict']) },
   { name: 'recall_ticket', description: 'Send a ticket back to BA with a reason.', inputSchema: obj({ id: str('Ticket id'), reason: str('Why it is coming back') }, ['id', 'reason']) },
   { name: 'advance_stage', description: 'Recompute a ticket stage from its gate state.', inputSchema: obj({ id: str('Ticket id') }, ['id']) },
-  { name: 'prepare_run', description: 'Record that a role is starting on a ticket and return where it works. Bookkeeping for the board, not for agents.', inputSchema: obj({ id: str('Ticket id'), role: str('ba | engineer | qa') }, ['id', 'role']) },
+  { name: 'prepare_run', description: 'Record that a role is starting on a ticket and return where it works: the project for BA, the ticket\'s worktree for Engineer and QA when the project is a git repository. Bookkeeping for the board, not for agents.', inputSchema: obj({ id: str('Ticket id'), role: str('ba | engineer | qa') }, ['id', 'role']) },
   { name: 'finish_run', description: 'Record that the run in flight on a ticket has ended.', inputSchema: obj({ id: str('Ticket id'), session_id: str('The session that ran it') }, ['id']) },
   { name: 'get_run_log', description: 'What the agent on a ticket is doing, read from its session transcript. For the board.', inputSchema: obj({ id: str('Ticket id') }, ['id']) },
 ] as const;

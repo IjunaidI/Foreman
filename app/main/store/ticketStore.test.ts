@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm, readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, mkdir, writeFile, readdir, realpath } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -10,13 +12,18 @@ import {
 import { criterionHash } from './hash';
 import type { Assumption, Criterion } from '../../shared/ticketSchema';
 
+let parent: string;
 let root: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(tmpdir(), 'foreman-'));
+  // Nested, because a worktree lands beside the project and must be removed
+  // with it. realpath: macOS's tmpdir is a symlink and git reports real paths.
+  parent = await realpath(await mkdtemp(path.join(tmpdir(), 'foreman-')));
+  root = path.join(parent, 'app');
+  await mkdir(root);
 });
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await rm(parent, { recursive: true, force: true });
 });
 
 /**
@@ -831,5 +838,128 @@ describe('prepareRun and finishRun', () => {
   it('rejects a role it does not know', async () => {
     const id = await createTicket(root, { title: 'Add export', summary: '' });
     await expect(prepareRun(root, id, 'tester' as never)).rejects.toThrow(/role/);
+  });
+});
+
+describe('worktrees (Plan 8b)', () => {
+  const exec = promisify(execFile);
+  const git = async (cwd: string, args: string[]) =>
+    (await exec('git', ['-C', cwd, ...args], { encoding: 'utf8' })).stdout.trim();
+
+  /** Make the shared root a repository with one commit, before any ticket exists. */
+  async function initRepo(): Promise<string> {
+    await git(root, ['init', '-q', '-b', 'main']);
+    await writeFile(path.join(root, 'README.md'), '# app\n');
+    await git(root, ['add', '-A']);
+    await git(root, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init']);
+    return git(root, ['rev-parse', 'HEAD']);
+  }
+
+  const expectedWorktree = () => path.join(parent, '.foreman-worktrees', 'app', 'FM-001');
+  const one: Criterion[] = [{ id: 'AC-1', text: 'x', status: 'not_verified' }];
+
+  it('gives Engineer a worktree on the first run and records it, without touching updated', async () => {
+    const head = await initRepo();
+    await seed({ completeness: 'complete', criteria: one });
+    const before = (await readTicket(root, 'FM-001')).ticket.updated;
+
+    const place = await prepareRun(root, 'FM-001', 'engineer');
+    expect(place).toEqual({ cwd: expectedWorktree(), worktree: expectedWorktree(), branch: 'foreman/FM-001' });
+
+    const { ticket } = await readTicket(root, 'FM-001');
+    expect(ticket.worktree).toBe(expectedWorktree());
+    expect(ticket.branch).toBe('foreman/FM-001');
+    expect(ticket.base).toBe(head);
+    expect(ticket.run).toMatchObject({ role: 'engineer' });
+    expect(ticket.updated).toBe(before);
+    expect(await git(expectedWorktree(), ['branch', '--show-current'])).toBe('foreman/FM-001');
+  });
+
+  it('gives QA the same worktree', async () => {
+    await initRepo();
+    await seed({ completeness: 'complete', criteria: one });
+    await prepareRun(root, 'FM-001', 'engineer');
+    await finishRun(root, 'FM-001', 's1');
+    const place = await prepareRun(root, 'FM-001', 'qa');
+    expect(place.cwd).toBe(expectedWorktree());
+    const list = await git(root, ['worktree', 'list', '--porcelain']);
+    expect(list.match(/^worktree /gm)).toHaveLength(2);
+  });
+
+  it('gives BA nothing — it reads the project', async () => {
+    await initRepo();
+    await createTicket(root, { title: 'Add export', summary: '' });
+    const place = await prepareRun(root, 'FM-001', 'ba');
+    expect(place).toEqual({ cwd: root });
+    const { ticket } = await readTicket(root, 'FM-001');
+    expect(ticket.worktree).toBeUndefined();
+    expect(ticket.branch).toBeUndefined();
+  });
+
+  it('returns the project and records nothing when it is not a repository', async () => {
+    await seed({ completeness: 'complete', criteria: one });
+    const place = await prepareRun(root, 'FM-001', 'engineer');
+    expect(place).toEqual({ cwd: root });
+    const { ticket } = await readTicket(root, 'FM-001');
+    expect(ticket.worktree).toBeUndefined();
+    expect(ticket.branch).toBeUndefined();
+    expect(ticket.base).toBeUndefined();
+  });
+
+  it('commits the worktree when Engineer writes notes, and the notes name the commit and branch', async () => {
+    const head = await initRepo();
+    await seed({ completeness: 'complete', criteria: one });
+    const { worktree } = await prepareRun(root, 'FM-001', 'engineer');
+    await writeFile(path.join(worktree!, 'src.js'), 'export const x = 1;\n');
+
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'], notes: 'Added x.' });
+
+    const sha = await git(worktree!, ['rev-parse', 'HEAD']);
+    expect(await git(worktree!, ['log', '-1', '--format=%s'])).toBe('FM-001: Add session export (engineer)');
+    expect(await git(worktree!, ['status', '--porcelain'])).toBe('');
+    const { implNotes, ticket } = await readTicket(root, 'FM-001');
+    expect(implNotes?.commit).toBe(sha);
+    expect(implNotes?.branch).toBe('foreman/FM-001');
+    expect(ticket.stage).toBe('qa');
+    // The project's own branch did not move and its tree was not touched.
+    expect(await git(root, ['rev-parse', 'main'])).toBe(head);
+    expect(await git(root, ['status', '--porcelain', '--', 'README.md'])).toBe('');
+  });
+
+  it('commits as QA when the report is written', async () => {
+    await initRepo();
+    await seed({ completeness: 'complete', criteria: one });
+    const { worktree } = await prepareRun(root, 'FM-001', 'engineer');
+    await writeFile(path.join(worktree!, 'src.js'), 'export const x = 1;\n');
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'] });
+    await writeFile(path.join(worktree!, 'src.test.js'), 'test\n');
+
+    await writeTestReport(root, 'FM-001', {
+      verdict: 'PASS',
+      results: [{ id: 'AC-1', status: 'verified', evidence: 'src.test.js' }],
+    });
+
+    expect(await git(worktree!, ['log', '-1', '--format=%s'])).toBe('FM-001: Add session export (qa)');
+    expect((await readTicket(root, 'FM-001')).testReport?.commit)
+      .toBe(await git(worktree!, ['rev-parse', 'HEAD']));
+  });
+
+  it('records no commit when the role changed nothing', async () => {
+    await initRepo();
+    await seed({ completeness: 'complete', criteria: one });
+    const { worktree } = await prepareRun(root, 'FM-001', 'engineer');
+    const before = await git(worktree!, ['rev-parse', 'HEAD']);
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'] });
+    expect(await git(worktree!, ['rev-parse', 'HEAD'])).toBe(before);
+    expect((await readTicket(root, 'FM-001')).implNotes?.commit).toBeUndefined();
+  });
+
+  it('writes notes as before when the ticket has no worktree', async () => {
+    await seed({ completeness: 'complete', criteria: one });
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'], branch: 'hand-made' });
+    const { implNotes, ticket } = await readTicket(root, 'FM-001');
+    expect(implNotes?.branch).toBe('hand-made');
+    expect(implNotes?.commit).toBeUndefined();
+    expect(ticket.stage).toBe('qa');
   });
 });
