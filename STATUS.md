@@ -1,13 +1,15 @@
 # Foreman — Status
 
-**Updated:** 2026-09-05 (Plan 8b done and verified live; S3 deletions done)
+**Updated:** 2026-09-05, late (Plans 8b and 9a done and verified live; S3 deletions done)
 **Branch:** `main`. **Nothing has ever been pushed**: `git push` fails from an
 agent session with `could not read Username` (no credential helper reaches
 it), so push from a terminal.
-**Phase:** **Foreman is its own Electron app** and every ticket now builds in
-its own worktree (Plan 8b). Next is Plan 9 (ship), then 10 (the face).
-**State:** 567 tests passing, typecheck clean, `npm run dev` runs the app,
-`npm run dist` packages it unsigned (the DMG on disk predates 8b).
+**Phase:** **Foreman is its own Electron app**; every ticket builds in its
+own worktree (8b) and a Ready ticket ships to the project's branch, pushed,
+by one click or on its own (9a). Next: 9b needs the person's Apple
+credentials; then A17/A18 as amendments, then Plan 10 (the face).
+**State:** 629 tests passing, typecheck clean, `npm run dev` runs the app,
+`npm run dist` packages it unsigned (the DMG on disk predates 8b and 9).
 
 ---
 
@@ -107,7 +109,8 @@ Export a session as markdown.
 | S2 | Standalone shell: Electron main + renderer to parity | **complete 2026-09-04** |
 | S3 | Cutover: delete `extension/`, no host reference outside `NOTICE` and history | **done 2026-09-04**, deletions pending a terminal |
 | 8b | Worktrees: branch and worktree per ticket, commits, guard, no serialising | **complete 2026-09-05**, verified live |
-| 9 | Ship: sync with main, re-check, squash merge, push, signing | not started |
+| 9a | Ship: sync at Ready, re-check, squash merge, push, remove, auto-ship, no-git/no-remote | **complete 2026-09-05**, verified live |
+| 9b | Sign and notarise the app | config written; **needs the person's credentials** (steps in the 9 plan) |
 | 10 | The face: plain language, restructured ticket, visual pass | not started |
 
 Plans 5 and 6 were folded into 8 and 9.
@@ -120,6 +123,8 @@ Plans 5 and 6 were folded into 8 and 9.
   superseded
 - Plan 8 design: `docs/specs/2026-09-02-foreman-autopilot-design.md` (8b is
   the Worktrees section, with an "as built" note)
+- Plan 9: `docs/specs/2026-09-05-foreman-ship-design.md` and
+  `docs/plans/2026-09-05-foreman-ship.md` (with the live record and the 9b steps)
 - Plan 7 design and plan: `docs/specs/2026-09-02-foreman-right-sizing-design.md`,
   `docs/plans/2026-09-02-foreman-right-sizing.md`
 - Earlier designs and plans: `docs/specs/`, `docs/plans/`, by date
@@ -127,7 +132,7 @@ Plans 5 and 6 were folded into 8 and 9.
 
 Source layout is in `CLAUDE.md`.
 
-## Next: Plan 9, then 10, then the features no plan owns yet
+## Next: 9b when credentials exist, then A17/A18, then Plan 10
 
 Why the Rev 3 redirect, in one paragraph: a real "update readme" ticket once
 produced 26 criteria and 12 assumptions, nothing moved between stages without
@@ -136,10 +141,9 @@ what an agent was doing, and nothing ever reached git. The audience is a
 non-technical person, so every one of those is a defect. Plans 7 and 8a fixed
 the first four.
 
-- **Plan 9 — Ship.** Sync against main, conflict resolution by Engineer, fast
-  re-check by recorded command with full QA as fallback, squash merge, push,
-  re-sync of other Ready tickets, the auto-ship toggle, no-git and no-remote.
-  Also signs and notarises the app.
+- **Plan 9b — Sign.** Everything but the credentials is in place:
+  `electron-builder.signed.yml`, `npm run dist:signed`, four env vars. The
+  exact steps are at the end of `docs/plans/2026-09-05-foreman-ship.md`.
 - **Plan 10 — The face.** Requests · Planning · Building · Checking · Ready,
   the ticket restructured so what is happening and what needs you come first,
   live state on cards, single-box intake, a visual pass with directions to pick.
@@ -165,8 +169,7 @@ surface needs a written reason).
 - **Remote or mobile board.** Recorded in A16 as a later, small, read-only
   feature over `.foreman/`. No plan.
 
-**Recommended order:** push → 9, because nothing a person builds leaves its worktree until a
-ticket can ship → A17 and A18 written as amendments → chat (Plan 12) before
+**Recommended order:** push → A17 and A18 written as amendments → chat (Plan 12) before
 the face (Plan 10), since Plan 10 restyles the ticket and should know chat is
 part of it → memory (Plan 11) wherever the audience needs it first.
 
@@ -180,6 +183,27 @@ part of it → memory (Plan 11) wherever the audience needs it first.
   `agent_type` and `FOREMAN_ROLE`, verified live.
 - Tool names are `mcp__foreman__<tool>` and agents register as
   `foreman:<name>`. A guessed name fails silently.
+
+## Verified live for Plan 9a (2026-09-05)
+
+Three tickets on `~/foreman-demo` with a bare remote; two clicks in total.
+The full table is in `docs/plans/2026-09-05-foreman-ship.md`; the shape:
+
+| Check | Result |
+|---|---|
+| Manual ship | FM-001 from the modal: one squash commit on `master`, pushed to the remote, worktree and branch gone, ticket at Shipped. |
+| Re-sync | FM-003, cut before that ship, was merged with `master` within 500 ms, QA's recorded command re-run and passing, `checked_against` updated. |
+| Auto-ship | Toggle on; the autopilot shipped FM-003 itself 16 s later, pushed. |
+| A false premise | FM-002 asked for docs of shortcuts the app lacks; BA blocked it with the reason. The card wrongly read "stopped without a result" — fixed: a block or a question is a result. |
+| Found and fixed | `deriveStage` sent notes-newer-than-verdict to Review on a PASS; now QA's turn regardless, which is what a resolved merge needs. |
+| Seen, not fixed | The Shipped column is off the right edge at 1440 px. Plan 10. |
+
+What 9a added that later plans rely on: the `shipped` stage (terminal, in
+`deriveStage`); `checked_against`, `sync`, `recheck`, `ship`, `shipped` on
+`ticket.md`; `nextRun` returns Engineer (resolve) or QA (re-check) at Review;
+`nextShip` and `shippable` in `transitions.ts`; `app/main/ship.ts`; the
+`resolve` task on a run and its prompt; `settings.autoShip` (project paths);
+IPC `ship_ticket`, `get_auto_ship`, `set_auto_ship`, change reason `ship`.
 
 ## Verified live for Plan 8b (2026-09-05)
 
@@ -460,11 +484,13 @@ rebuild line in Bash output proves nothing about the Claude Code hooks.
   `.foreman/FM-001` at Review, `README.md` with 221 uncommitted insertions
   from two Engineer runs, and an untracked `scripts/__tests__/`. Nothing ships
   until Plan 9; clean up or keep as the first real ship candidate.
-- **`~/foreman-demo`** has FM-001 at Review from the 8b live run, with its
-  worktree at `~/.foreman-worktrees/foreman-demo/FM-001` on `foreman/FM-001`.
-  Reset: `cd ~/foreman-demo && git checkout . && git clean -fd && rm -rf
-  .foreman && git worktree remove --force ~/.foreman-worktrees/foreman-demo/FM-001 && git branch -D foreman/FM-001`.
-- `dist/` holds an unsigned DMG that predates the orphan-touch fix and 8b.
-- No dev instance is running (the 8b session killed its own). Launch from
+- **`~/foreman-demo`** after the 9a live run: `master` at `be50491` (two
+  squash commits on `sample app`), `origin` → `~/foreman-demo-remote.git`
+  (bare, in sync), FM-001 and FM-003 shipped, FM-002 blocked at BA, no
+  worktrees. Auto-ship is **on** for it in `settings.json`. Reset to the
+  sample: `cd ~/foreman-demo && git reset -q --hard 4a6f6e8 && git push -q -f
+  origin master && git clean -fdq && rm -rf .foreman ~/.foreman-worktrees/foreman-demo`.
+- `dist/` holds an unsigned DMG that predates the orphan-touch fix, 8b and 9.
+- No dev instance is running (the 8b/9a session killed its own). Launch from
   the Foreman repo, never from the demo: `npx` in another directory pulls a
   global electron-vite that cannot find Electron.
