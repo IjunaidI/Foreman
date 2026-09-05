@@ -1,15 +1,15 @@
 # Foreman — Status
 
-**Updated:** 2026-09-05, end of session (Plans 8b and 9a done and verified
-live; S3 deletions done; A17 and A18 drafted as proposed amendments)
+**Updated:** 2026-09-05, later session (A17 and A18 confirmed by the person;
+Plan 12 (chat) designed and planned; the S3 symlink gone)
 **Branch:** `main`. **Nothing has ever been pushed**: `git push` fails from an
 agent session with `could not read Username` (no credential helper reaches
 it), so push from a terminal.
 **Phase:** **Foreman is its own Electron app**; every ticket builds in its
 own worktree (8b) and a Ready ticket ships to the project's branch, pushed,
-by one click or on its own (9a). **Next: the person confirms or amends A17
-(memory) and A18 (chat)**, then Plan 12 (chat) is designed, then Plan 10
-(the face). 9b (signing) whenever the Apple credentials exist.
+by one click or on its own (9a). **Next: build Plan 12 (chat)** from
+`docs/plans/2026-09-05-foreman-chat.md`, then Plan 10 (the face), then
+Plan 11 (memory). 9b (signing) whenever the Apple credentials exist.
 **State:** 629 tests passing, typecheck clean, `npm run dev` runs the app,
 `npm run dist` packages it unsigned (the DMG on disk predates 8b and 9).
 
@@ -20,22 +20,19 @@ by one click or on its own (9a). **Next: the person confirms or amends A17
 Read `CLAUDE.md` first for the hard constraints, then this file. Then
 `docs/2026-09-03-standalone-kickoff.md` for why the app exists, and spec
 amendments A11–A18 in `docs/spec/foreman-rev2.md` for the direction (A17 and
-A18 are *proposed*: read them as the question the person is being asked).
+A18 were confirmed as written on 2026-09-05).
 
 **First two minutes:**
 
-0. **The one open decision.** A17 and A18 at the end of the spec are drafts
-   with a recommendation each. If the person has confirmed them, write the
-   Plan 12 design (chat) in the shape of `docs/specs/2026-09-05-foreman-ship-design.md`
-   and proceed; if not, ask before designing anything on them. Nothing else
-   in the roadmap is blocked on this except Plans 11 and 12.
+0. **Plan 12 is designed and planned, not built.** The design is
+   `docs/specs/2026-09-05-foreman-chat-design.md`, the plan
+   `docs/plans/2026-09-05-foreman-chat.md`; work the tasks in order.
 1. **Push.** `git log --oneline origin/main..HEAD`, then `git push origin main`
    from a terminal. An agent session has no GitHub credentials.
-2. **One S3 leftover needs a terminal:** the symlink
-   `~/Documents/GitHub/nimbalyst/packages/extensions/foreman` is TCC-blocked
-   for agent shells (`rm` says `Operation not permitted`). Delete it by hand.
-   The `extension/` tree, the spike and the host skill were removed on
-   2026-09-05 (`a50a264`). The S3 reference check still holds:
+2. **S3 is closed.** The `extension/` tree, the spike and the host skill
+   were removed on 2026-09-05 (`a50a264`); the symlink at
+   `~/Documents/GitHub/nimbalyst/packages/extensions/foreman` was deleted
+   later that day. The S3 reference check still holds:
 
    ```bash
    grep -ril nimbalyst --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=graphify-out --exclude-dir=dist --exclude-dir=out .
@@ -115,15 +112,19 @@ Export a session as markdown.
 | 8a | Autopilot: chaining, refresh, live feed, retry loop | **complete** |
 | S1 | Standalone spike: BA through the SDK from Node | **passed 2026-09-03** |
 | S2 | Standalone shell: Electron main + renderer to parity | **complete 2026-09-04** |
-| S3 | Cutover: delete `extension/`, no host reference outside `NOTICE` and history | **done 2026-09-04**, deletions pending a terminal |
+| S3 | Cutover: delete `extension/`, no host reference outside `NOTICE` and history | **done**; last deletion 2026-09-05 |
 | 8b | Worktrees: branch and worktree per ticket, commits, guard, no serialising | **complete 2026-09-05**, verified live |
 | 9a | Ship: sync at Ready, re-check, squash merge, push, remove, auto-ship, no-git/no-remote | **complete 2026-09-05**, verified live |
 | 9b | Sign and notarise the app | config written; **needs the person's credentials** (steps in the 9 plan) |
+| 12 | Chat: one conversation with BA per ticket, every message is intake | **designed and planned 2026-09-05**, not built |
 | 10 | The face: plain language, restructured ticket, visual pass | not started |
+| 11 | Memory: `.foreman/memory.md` from what tickets proved (A17) | confirmed, no design yet |
 
 Plans 5 and 6 were folded into 8 and 9.
 
-- Spec of record: `docs/spec/foreman-rev2.md` (A1–A16; A16 is the app)
+- Spec of record: `docs/spec/foreman-rev2.md` (A1–A18; A16 is the app, A17 memory, A18 chat)
+- Plan 12: `docs/specs/2026-09-05-foreman-chat-design.md` and
+  `docs/plans/2026-09-05-foreman-chat.md`
 - Kickoff for the app: `docs/2026-09-03-standalone-kickoff.md`
 - S2 plan: `docs/plans/2026-09-04-foreman-standalone-shell.md`
 - Plan 8b: `docs/plans/2026-09-05-foreman-worktrees.md` (the app version, with
@@ -140,7 +141,7 @@ Plans 5 and 6 were folded into 8 and 9.
 
 Source layout is in `CLAUDE.md`.
 
-## Next: confirm A17/A18 → Plan 12 (chat) → Plan 10 (the face) → Plan 11 (memory); 9b when credentials exist
+## Next: Plan 12 (chat) → Plan 10 (the face) → Plan 11 (memory); 9b when credentials exist
 
 Why the Rev 3 redirect, in one paragraph: a real "update readme" ticket once
 produced 26 criteria and 12 assumptions, nothing moved between stages without
@@ -156,19 +157,15 @@ the first four.
   the ticket restructured so what is happening and what needs you come first,
   live state on cards, single-box intake, a visual pass with directions to pick.
 
-### Wanted, and owned by no plan (raised 2026-09-04)
+### The three features the person expects (raised 2026-09-04)
 
-The person listed three features they expect. None has a design, an
-amendment, or a plan; each needs one before it is built (A11: a new human
-surface needs a written reason).
-
-**A17 and A18 are drafted** in the spec as of 2026-09-05, each marked
-*proposed* with a recommendation: memory is a distilled `.foreman/memory.md`
-written by main at ship time from what tickets proved, read by every role
-through one store tool; chat is with BA only and every message is intake,
-with a message after the design gate being a recall. **The person confirms or
-amends them before Plans 11 and 12 are designed.** The paragraphs below are
-the state before the drafts.
+**A17 and A18 were confirmed as written on 2026-09-05**: memory is a
+distilled `.foreman/memory.md` written by main at ship time from what
+tickets proved, read by every role through one store tool; chat is with BA
+only and every message is intake, with a message after the design gate
+being a recall. Plan 12 (chat) is designed and planned; Plan 11 (memory)
+waits for Plans 12 and 10. The paragraphs below are the state before the
+amendments, kept for the reasoning.
 
 - **Chat inside a ticket.** Nothing owns it. The nearest surfaces today are
   the intake box, the answer-a-question flow, and the activity feed, all

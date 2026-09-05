@@ -384,10 +384,11 @@ not own. So Foreman is an Electron app of its own.
 
 The only upstream after this is the SDK, pinned exactly and bumped on purpose.
 
-## A17. Memory is what a project's tickets already recorded — **proposed**
+## A17. Memory is what a project's tickets already recorded
 
-**Drafted 2026-09-05, after Plans 8b and 9a. Not yet confirmed by the person.
-Supersedes §6 and A3's reuse of the host's memory engine, which A16 removed.**
+**Drafted 2026-09-05, after Plans 8b and 9a; confirmed by the person as
+written the same day. Supersedes §6 and A3's reuse of the host's memory
+engine, which A16 removed.**
 
 Today nothing carries context from one ticket to the next. Every BA reads
 the repository from scratch; every Engineer rediscovers the test command;
@@ -421,12 +422,12 @@ every QA re-derives where the tests live. The typed hand-off files under
 acting on something nobody can trace. A distilled file with ticket ids is
 checkable in a way an embedding store is not, and it costs no new process.
 
-Plan 11 gets its own design when this is confirmed.
+Plan 11 gets its own design after Plans 12 and 10.
 
-## A18. Chat is with BA, and every message is intake — **proposed**
+## A18. Chat is with BA, and every message is intake
 
-**Drafted 2026-09-05. Not yet confirmed by the person. A new human surface,
-so A11 requires the reason: today the only way to change your mind about a
+**Drafted 2026-09-05; confirmed by the person as written the same day. A
+new human surface, so A11 requires the reason: today the only way to change your mind about a
 ticket is `Send back to BA` with a reason box, which is a form, not a
 conversation, and it exists only after the design gate.**
 
@@ -455,4 +456,5 @@ conversation, and it exists only after the design gate.**
   questions appear there as messages. Plan 10 restyles the ticket knowing
   this.
 
-Plan 12 gets its own design when this is confirmed, and precedes Plan 10.
+Plan 12's design is `docs/specs/2026-09-05-foreman-chat-design.md`; it
+precedes Plan 10.
