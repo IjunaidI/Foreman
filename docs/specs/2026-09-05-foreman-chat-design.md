@@ -1,6 +1,6 @@
 # Foreman Chat — Design (Plan 12)
 
-**Status:** designed 2026-09-05, after the person confirmed A18 as written.
+**Status:** implemented and verified live 2026-09-05 (see the plan's Done section). As built, three things differ from the text below: a question written inside `write_requirements` is mirrored to the chat as well as one from `ask_question`; a write with neither `reply` nor a question, after the person wrote, is refused rather than accepted; and the MCP server's zod shapes are the schema the agent reads, so `reply` lives there too.
 **Implements:** spec A18 (chat is with BA, every message is intake) under A11
 (a new human surface, with its reason recorded there) and A14 (plain language).
 **Amends:** `createTicket` (the request is the first message); `askQuestion`

@@ -126,3 +126,58 @@ npm run test:run -- app/renderer
 
 STATUS rows; the live table from the design's Testing section, on
 `~/foreman-demo`, through the CDP driver in the running-foreman skill.
+
+---
+
+## Done 2026-09-05
+
+Tasks 1–9 in five commits on `main`; 629 → **669 tests**, typecheck clean.
+Found on the way, all in the live check, all fixed in the same plan:
+
+- **BA wrote its questions inside `write_requirements`**, not through
+  `ask_question`, and the chat showed none of them. Every open question new
+  to the file is now mirrored to the chat from that write too.
+- **The MCP shape was the agent's contract, and it lacked `reply`.**
+  `server.ts` builds each tool from its own zod shape; zod strips unknown
+  keys, so three BA runs that *did* send a reply reached the store without
+  one, and the agent's tool schema never showed the field. Four runs in a
+  row looked like BA ignoring the rubric, the tool description and the
+  prompt. The shape now carries `reply`, and `server.test.ts` asserts every
+  shape names exactly the descriptor's properties. The lesson from
+  2026-09-01 ("an agent-facing tool schema is the contract") has a second
+  half: the schema the agent reads is the server's, not the board's.
+- **A wordless answer is refused.** When the person's last message is newer
+  than `written_at` on the requirements and the write carries neither a
+  reply nor a question, the store refuses it naming the field. Seen live to
+  turn one refusal into a reply on the next call.
+- **The guard let `git -c user.name="Mohammad Junaid" commit` through**: the
+  space inside the quoted option value ended the option matcher before
+  `commit`, and the first Engineer committed its own work. Quoted strings
+  are flattened before the git rule runs; the piped test carries the exact
+  command.
+- **The modal was 200 px tall on an empty board.** `html, body, #root` had
+  `min-height: 100%`, so `.foreman-root`'s `height: 100%` resolved to the
+  content and the scrim with it. Now a definite height.
+- **The modal went stale after a send**: it re-read before the autopilot's
+  debounce started BA and then showed "Run BA" over a card saying "BA
+  working". `useTicketDetail` now re-reads on main's push for its ticket.
+- A recall while Engineer is mid-run leaves Engineer to finish, as designed;
+  its `write_impl_notes` is then refused (no design gate), its files stay in
+  the worktree, and the next Engineer run continues from them. Recorded in
+  the design as built.
+
+### Verified live
+
+`~/foreman-demo` reset, auto-ship on from the 9a check, two tickets, every
+message typed into the chat through the CDP driver.
+
+| Check | Result |
+|---|---|
+| The request is the first message | FM-001 created from the intake box: `chat.md` with `M-1` from the person; the modal's first section is the chat, the composer reads "Tell BA more", the live line "BA is reading your request". |
+| BA asks | BA blocked FM-001 (a paid tier on an app with no users) with five questions. Composer: "Reply to BA", "5 waiting on you". |
+| One reply answers all | One message: `answers: [Q-1 … Q-5]`, `completeness: partial`, and BA started **1 s later** with the reply prompt. BA wrote `complete`; gate PASS auto; Engineer started **0.5 s** after. No click. |
+| A message during Building | Recalled to BA with the message as `recall_reason`, gates cleared, Engineer left running to finish. BA restarted **65 ms** after Engineer settled, wrote complete; Engineer rebuilt; QA PASS; auto-ship put `6b8f210 FM-001: Add a paid tier` on `master`, pushed. Intake → Shipped with the person typing twice. |
+| A message at Shipped | Composer: "Ask for more as a new request". Sending created FM-002 titled from the first sentence, `M-1` the message, BA started on it; the note read "Created FM-002 from your message. BA is on it." |
+| BA replies in the chat | After the server fix: FM-002's BA answered `M-6` with `M-7` on its first write, no refusal; ticket to Dev, Engineer started. Before it, the refusal fired three times on a run whose reply zod had dropped, which is how the shape bug was found. |
+| Interrupt | Not reached live: every message landed between runs. The unit tests cover it (`runner`, `runs`, `chat.test.ts`); worth one deliberate live try when BA is next mid-run. |
+| The session limit | Both roles errored with "You've hit your session limit"; the ticket held at BA with `partial` and resumed by hand after the reset. Nothing advanced on the error. |

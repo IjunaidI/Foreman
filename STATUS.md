@@ -1,17 +1,17 @@
 # Foreman — Status
 
-**Updated:** 2026-09-05, later session (A17 and A18 confirmed by the person;
-Plan 12 (chat) designed and planned; the S3 symlink gone)
+**Updated:** 2026-09-05, end of session (Plan 12 (chat) done and verified
+live; A17 and A18 confirmed; the S3 symlink gone)
 **Branch:** `main`. **Nothing has ever been pushed**: `git push` fails from an
 agent session with `could not read Username` (no credential helper reaches
 it), so push from a terminal.
 **Phase:** **Foreman is its own Electron app**; every ticket builds in its
 own worktree (8b) and a Ready ticket ships to the project's branch, pushed,
-by one click or on its own (9a). **Next: build Plan 12 (chat)** from
-`docs/plans/2026-09-05-foreman-chat.md`, then Plan 10 (the face), then
-Plan 11 (memory). 9b (signing) whenever the Apple credentials exist.
-**State:** 629 tests passing, typecheck clean, `npm run dev` runs the app,
-`npm run dist` packages it unsigned (the DMG on disk predates 8b and 9).
+by one click or on its own (9a); every ticket has a chat with BA and every
+message is intake (12). **Next: Plan 10 (the face)**, then Plan 11
+(memory). 9b (signing) whenever the Apple credentials exist.
+**State:** 669 tests passing, typecheck clean, `npm run dev` runs the app,
+`npm run dist` packages it unsigned (the DMG on disk predates 8b, 9 and 12).
 
 ---
 
@@ -24,9 +24,8 @@ A18 were confirmed as written on 2026-09-05).
 
 **First two minutes:**
 
-0. **Plan 12 is designed and planned, not built.** The design is
-   `docs/specs/2026-09-05-foreman-chat-design.md`, the plan
-   `docs/plans/2026-09-05-foreman-chat.md`; work the tasks in order.
+0. **Plan 12 is done.** Read "Verified live for Plan 12" below before
+   touching the chat, the MCP server's shapes, or the guard's git rule.
 1. **Push.** `git log --oneline origin/main..HEAD`, then `git push origin main`
    from a terminal. An agent session has no GitHub credentials.
 2. **S3 is closed.** The `extension/` tree, the spike and the host skill
@@ -51,14 +50,17 @@ A18 were confirmed as written on 2026-09-05).
    the autopilot. Two behaviours were found only live: the stalled-run rule
    and the orphaned-run reap.
 5. Read "Two shape bugs found by agents working a real ticket" before adding
-   any agent-facing tool.
+   any agent-facing tool, and the Plan 12 note under it: **the zod shape in
+   `app/main/session/server.ts` is the schema the agent reads**, and zod
+   strips any key it does not name. `server.test.ts` holds the shapes to
+   the descriptors.
 
 **Get running:**
 
 ```bash
 nvm use 24
 cd ~/Documents/GitHub/Foreman
-npm run test:run                 # 629 tests
+npm run test:run                 # 669 tests
 npm run typecheck
 FOREMAN_PROJECT=~/foreman-demo env -u ELECTRON_RUN_AS_NODE npm run dev
 ```
@@ -116,7 +118,7 @@ Export a session as markdown.
 | 8b | Worktrees: branch and worktree per ticket, commits, guard, no serialising | **complete 2026-09-05**, verified live |
 | 9a | Ship: sync at Ready, re-check, squash merge, push, remove, auto-ship, no-git/no-remote | **complete 2026-09-05**, verified live |
 | 9b | Sign and notarise the app | config written; **needs the person's credentials** (steps in the 9 plan) |
-| 12 | Chat: one conversation with BA per ticket, every message is intake | **designed and planned 2026-09-05**, not built |
+| 12 | Chat: one conversation with BA per ticket, every message is intake | **complete 2026-09-05**, verified live |
 | 10 | The face: plain language, restructured ticket, visual pass | not started |
 | 11 | Memory: `.foreman/memory.md` from what tickets proved (A17) | confirmed, no design yet |
 
@@ -141,7 +143,7 @@ Plans 5 and 6 were folded into 8 and 9.
 
 Source layout is in `CLAUDE.md`.
 
-## Next: Plan 12 (chat) → Plan 10 (the face) → Plan 11 (memory); 9b when credentials exist
+## Next: Plan 10 (the face) → Plan 11 (memory); 9b when credentials exist
 
 Why the Rev 3 redirect, in one paragraph: a real "update readme" ticket once
 produced 26 criteria and 12 assumptions, nothing moved between stages without
@@ -196,6 +198,26 @@ part of it → memory (Plan 11) wherever the audience needs it first.
   `agent_type` and `FOREMAN_ROLE`, verified live.
 - Tool names are `mcp__foreman__<tool>` and agents register as
   `foreman:<name>`. A guessed name fails silently.
+
+## Verified live for Plan 12 (2026-09-05)
+
+Two tickets on `~/foreman-demo`, auto-ship on, every message typed into the
+chat. The full table is in `docs/plans/2026-09-05-foreman-chat.md`; the shape:
+
+| Check | Result |
+|---|---|
+| Reply | One message answered BA's five questions; BA re-ran 1 s later with the reply prompt, wrote complete, Engineer started 0.5 s after. |
+| Change during Building | Recalled to BA with the message as the reason; Engineer finished first; BA restarted 65 ms after it settled; rebuilt, passed, auto-shipped. Intake → Shipped with two messages typed. |
+| More at Shipped | Created FM-002 from the message, titled from its first sentence, BA on it. |
+| BA's voice | After the server fix, BA's reply landed as a `ba` message on its first write. |
+| Found and fixed | The MCP shape dropped `reply` (four runs looked like BA ignoring three instructions); questions inside `write_requirements` bypassed the chat; the guard missed `git -c k="a b" commit`; the modal was 200 px on an empty board; the modal went stale after a send. |
+| Not reached | The interrupt of a BA mid-run: every message landed between runs. Unit-tested; try once live. |
+
+What Plan 12 added that later plans rely on: `chat.md` and `TicketRecord.chat`;
+`send_message` (withheld; main interrupts BA, then writes); `write_requirements.reply`
+and `written_at`; `RunStatus 'interrupted'`, `runs.interrupt`, `RunRequest.signal`;
+`task: 'reply'` on a run and `replyDue` in `autopilot.ts`; `ChatSection` as the
+ticket's first section; `Send back to BA` at Review only.
 
 ## Verified live for Plan 9a (2026-09-05)
 

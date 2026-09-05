@@ -38,7 +38,10 @@ unattended. See spec amendments A11–A16 before adding any human step.
    never waits on a person. The tools in `WITHHELD_FROM_AGENTS` are not
    withheld by a check; they are never constructed into any role's server. The
    `PreToolUse` guard in `app/claude-plugin/hooks/guard-store.sh` is defense in
-   depth behind that, not the boundary.
+   depth behind that, not the boundary. The zod shapes in
+   `app/main/session/server.ts` are the schema an agent reads, and zod drops
+   any key they do not name: a field added to `tools.ts` alone never reaches
+   the store (`server.test.ts` holds the two together).
 5. **Pipeline logic stays out of components.** Domain lives in `app/shared/`
    (`types.ts`, `stages.ts`, `transitions.ts`, `autopilot.ts`, `ticketSchema.ts`)
    — pure, tested, no Electron imports. Main and the renderer both import it.
