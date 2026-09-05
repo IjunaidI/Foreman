@@ -110,7 +110,7 @@ describe('promptFor and a sync conflict (Plan 9)', () => {
 describe('promptFor and the chat (Plan 12)', () => {
   it('tells BA the person wrote, and to read the chat first', () => {
     expect(promptFor('ba', 'FM-002', { task: 'reply' }))
-      .toBe('The person wrote on Foreman ticket FM-002. Read the chat, then revise the requirements.');
+      .toBe('The person wrote on Foreman ticket FM-002. Read the chat, revise the requirements, and answer them in the reply field of write_requirements.');
   });
 
   it('means nothing to the other roles', () => {

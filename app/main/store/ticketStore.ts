@@ -478,6 +478,20 @@ export async function writeRequirements(
     }
   }
 
+  // The person wrote and BA is answering with requirements and no words.
+  // Seen live three runs in a row (Plan 12), with the rubric, the tool
+  // description and the prompt all asking for `reply`; a refused write is
+  // the one signal an agent never skims. A first run has no requirements on
+  // disk and the request is the last message, so it is never refused; a
+  // `Send back` recall adds no message, so neither is that.
+  const questionsOpen = normaliseQuestions(input.questions ?? []).length > 0;
+  if (!input.reply?.trim() && !questionsOpen && await personSpokeSince(root, id, existing.written_at)) {
+    throw new Error(
+      `The person wrote on ticket ${id} and this write answers them with nothing. ` +
+      'Add `reply`: a sentence or two on what changed and what you decided, then write again.'
+    );
+  }
+
   // Omitting `assumptions` preserves what is on disk. A BA re-run that only
   // revises criteria must not erase the record of what it previously inferred —
   // that record is the entire post-hoc review surface for an unattended advance.
@@ -518,6 +532,8 @@ export async function writeRequirements(
     questions,
     assumptions,
     effort: resolved.effort,
+    // When BA last wrote. The chat compares a person's message against it (Plan 12).
+    written_at: now(),
   };
   delete data.effort_declared;
   if (resolved.declared) data.effort_declared = resolved.declared;
@@ -527,7 +543,34 @@ export async function writeRequirements(
 
   await writeAtomic(file, serializeFrontmatter(data, nextBody));
   await reconcile(root, id);
+
+  // Seen live on the first chat run: BA put its five questions inside this
+  // call rather than through `ask_question`, and the chat showed none of
+  // them. A question is a question whichever tool carried it, so every open
+  // question that is new to the file lands in the chat here too.
+  const known = new Set(
+    ((existing.questions as Question[] | undefined) ?? []).map((q) => q?.id).filter(Boolean)
+  );
+  for (const q of questions) {
+    if (known.has(q.id) || (q.answer !== null && q.answer !== undefined)) continue;
+    await appendMessage(root, id, { from: 'ba', text: q.text, question_id: q.id });
+  }
   if (input.reply?.trim()) await appendMessage(root, id, { from: 'ba', text: input.reply });
+}
+
+/**
+ * Whether the person wrote after BA's last requirements write: the chat's
+ * last message is theirs and newer than `written_at`. On a first run there
+ * is no `written_at`, so the request itself never counts; a `Send back`
+ * recall adds no message, so it never counts either. A file from before
+ * Plan 12 has no `written_at` and is never refused.
+ */
+async function personSpokeSince(root: string, id: string, writtenAt: unknown): Promise<boolean> {
+  if (typeof writtenAt !== 'string') return false;
+  const chat = await readChat(root, id);
+  if (!chat || chat === 'unparseable') return false;
+  const last = chat.messages[chat.messages.length - 1];
+  return last !== undefined && last.from === 'person' && last.at > writtenAt;
 }
 
 export async function answerQuestion(

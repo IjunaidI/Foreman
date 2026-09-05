@@ -153,6 +153,8 @@ export interface RequirementsFile {
   effort_declared?: Effort;
   /** Required when `completeness` is `blocked`. One sentence. */
   reason?: string;
+  /** Set by the store on every write (Plan 12). A person's chat message newer than this is one BA has not answered. */
+  written_at?: string;
   [key: string]: unknown;
 }
 

@@ -156,6 +156,27 @@ describe('polling while in flight', () => {
     }
   });
 
+  it('re-reads the ticket when main says it changed, without a loading flicker (Plan 12)', async () => {
+    let stage: 'ba' | 'dev' = 'ba';
+    const call = vi.fn(async (name: string) => {
+      if (name !== 'get_ticket') throw new Error(`unexpected tool ${name}`);
+      return rec({ ticket: { ...rec().ticket, stage } });
+    });
+    const { bridge, emit } = fakeBridge(call);
+    setForemanBridge(bridge);
+    const { result } = renderHook(() => useTicketDetail('FM-003', () => {}));
+    await waitFor(() => expect(result.current.record?.ticket.stage).toBe('ba'));
+    stage = 'dev';
+    act(() => emit({ reason: 'run_started', id: 'FM-003' }));
+    await waitFor(() => expect(result.current.record?.ticket.stage).toBe('dev'));
+    expect(result.current.loading).toBe(false);
+    // Another ticket's change is not this modal's business.
+    const calls = call.mock.calls.length;
+    act(() => emit({ reason: 'run_started', id: 'FM-999' }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(call.mock.calls.length).toBe(calls);
+  });
+
   it('shows a message before the disk has it, then refreshes from the store (Plan 12)', async () => {
     let sent = false;
     const call = backend({

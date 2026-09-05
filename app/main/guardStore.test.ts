@@ -135,6 +135,14 @@ describe('the worktree rule (Plan 8b)', () => {
       }
     });
 
+    // Seen live (Plan 12): the space inside the quoted -c value ended the
+    // option matcher before `commit`, and an Engineer committed its own work.
+    it('sees through quoted option values with spaces', () => {
+      const cmd = 'git add -A && git -c user.email="a@b.c" -c user.name="Mohammad Junaid" commit -q -F - <<\'EOF\'\nFM-001: x\nEOF';
+      expect(decide(bash(cmd), ENG)).toMatch(/git commit/);
+      expect(decide(bash("git -c core.pager='less -R' log --oneline"), ENG)).toBe('allow');
+    });
+
     it('allows reading git', () => {
       for (const cmd of ['git status', 'git diff', 'git log --oneline -5', 'git show HEAD', 'git blame src/app.js', 'git branch --show-current', 'git diff > /dev/null']) {
         expect(decide(bash(cmd), ENG), cmd).toBe('allow');

@@ -143,6 +143,11 @@ GIT_CALL = r'(?:^|[;&|(]\s*|\s)git\b(?:\s+-[A-Za-z]\S*(?:\s+[^-\s]\S*)?|\s+--\S+
 
 
 def git_offender(cmd):
+    # Quoted strings first: an Engineer once ran
+    #   git -c user.name="Mohammad Junaid" commit -q -F - <<'EOF'
+    # and the space inside the quotes ended the option matcher before it
+    # reached `commit` (seen live, Plan 12). A quoted value is one token.
+    cmd = re.sub(r'"[^"]*"|\'[^\']*\'', 'Q', cmd)
     m = re.search(GIT_CALL + GIT_MOVES + r'\b', cmd)
     if m:
         return m.group(1)

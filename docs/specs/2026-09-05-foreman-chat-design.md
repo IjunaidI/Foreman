@@ -110,7 +110,7 @@ next and reads the message first.
   what you are answering. The recall reason on the ticket says the same thing
   in the same words, so a BA that reads only the ticket still knows.
 - **Prompt.** A BA started because of a message is told so:
-  `The person wrote on Foreman ticket FM-001. Read the chat, then revise the requirements.`
+  `The person wrote on Foreman ticket FM-001. Read the chat, revise the requirements, and answer them in the reply field of write_requirements.`
   (`task: 'reply'` on the run, beside 9a's `resolve`). The first run on a
   ticket keeps today's sentence.
 - **Asking.** `ask_question` writes the question to `requirements.md` as now

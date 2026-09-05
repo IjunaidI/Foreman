@@ -83,7 +83,7 @@ export function promptFor(
 ): string {
   let prompt: string;
   if (role === 'ba' && o.task === 'reply') {
-    prompt = `The person wrote on Foreman ticket ${ticketId}. Read the chat, then revise the requirements.`;
+    prompt = `The person wrote on Foreman ticket ${ticketId}. Read the chat, revise the requirements, and answer them in the reply field of write_requirements.`;
   } else if (role === 'engineer' && o.task === 'resolve') {
     const files = o.files?.length ? ` in ${o.files.join(', ')}` : '';
     prompt = `Main moved under Foreman ticket ${ticketId} and merging it into the ticket's branch left conflicts${files}. Resolve them so every acceptance criterion still holds, run the project's checks, then write your notes.`;

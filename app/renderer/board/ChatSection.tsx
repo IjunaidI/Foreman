@@ -159,7 +159,7 @@ export function ChatSection({
         </p>
       ) : baLive ? (
         <p className="foreman-chat__note foreman-chat__live" data-testid="chat-live" role="status">
-          BA is reading your message{lastEvent ? ` · ${lastEvent}` : ''}
+          BA is reading your {messages.length <= 1 ? 'request' : 'message'}{lastEvent ? ` · ${lastEvent}` : ''}
         </p>
       ) : null}
     </section>

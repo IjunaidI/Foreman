@@ -170,7 +170,7 @@ export function TicketModal({
             }}
           >
             {live
-              ? `${ROLE_LABEL[nextRole]} running…`
+              ? `${ROLE_LABEL[record.ticket.run?.role ?? nextRole]} running…`
               : `Run ${ROLE_LABEL[nextRole]}`}
           </button>
           {runError ? (

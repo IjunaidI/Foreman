@@ -1107,6 +1107,53 @@ describe('the chat (Plan 12)', () => {
     expect(chat.messages[1].question_id).toBeUndefined();
   });
 
+  it('mirrors questions written inside write_requirements to the chat, once each (seen live)', async () => {
+    const id = await createTicket(root, { title: 'Paid tier', summary: 'Add a paid tier.' });
+    await writeRequirements(root, id, {
+      completeness: 'blocked', criteria: [], reason: 'No users exist.',
+      questions: [{ text: 'Which features?' }, { text: 'How is a user identified?' }] as never,
+    });
+    let chat = (await readTicket(root, id)).chat!;
+    expect(chat.messages.map((m) => [m.id, m.from, m.question_id])).toEqual([
+      ['M-1', 'person', undefined], ['M-2', 'ba', 'Q-1'], ['M-3', 'ba', 'Q-2'],
+    ]);
+    // A re-run that keeps the same questions on disk adds nothing; a new one is added.
+    await writeRequirements(root, id, { completeness: 'partial', criteria: [], questions: [
+      { id: 'Q-1', text: 'Which features?' }, { id: 'Q-2', text: 'How is a user identified?' }, { text: 'Stripe?' },
+    ] as never });
+    chat = (await readTicket(root, id)).chat!;
+    expect(chat.messages.map((m) => m.question_id)).toEqual([undefined, 'Q-1', 'Q-2', 'Q-3']);
+  });
+
+  it('refuses a wordless write when the person spoke last, and takes a question or a reply (seen live)', async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
+    // A first run is never refused: the request is the last message. Nor is a
+    // plain re-run with nothing new from the person.
+    await writeRequirements(root, id, { completeness: 'complete', criteria: crit });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: crit });
+    await new Promise((r) => setTimeout(r, 5));
+    await sendMessage(root, id, 'Make it grey.');
+    await expect(writeRequirements(root, id, { completeness: 'complete', criteria: crit }))
+      .rejects.toThrow(/answers them with nothing.*`reply`/);
+    expect((await readTicket(root, id)).requirements!.completeness).toBe('partial');
+    await writeRequirements(root, id, { completeness: 'complete', criteria: crit, reply: 'Grey it is.' });
+    let chat = (await readTicket(root, id)).chat!;
+    expect(chat.messages.map((m) => m.from)).toEqual(['person', 'person', 'ba']);
+    expect(chat.messages[2].text).toBe('Grey it is.');
+    // A question is BA's turn already.
+    await sendMessage(root, id, 'And bigger.');
+    await writeRequirements(root, id, { completeness: 'partial', criteria: crit, questions: [{ text: 'How big?' }] as never });
+    chat = (await readTicket(root, id)).chat!;
+    expect(chat.messages.map((m) => m.from)).toEqual(['person', 'person', 'ba', 'person', 'ba']);
+    expect(chat.messages[4].question_id).toBe('Q-1');
+    // A Send-back recall adds no message, so a wordless re-run after it is fine.
+    await new Promise((r) => setTimeout(r, 5));
+    await sendMessage(root, id, 'Twice.');
+    await writeRequirements(root, id, { completeness: 'complete', criteria: crit, reply: 'Twice as big.' });
+    await recallTicket(root, id, 'wrong colour');
+    await expect(writeRequirements(root, id, { completeness: 'complete', criteria: crit })).resolves.toBeUndefined();
+  });
+
   it('a message answers every open question, names them, and reopens the requirements', async () => {
     const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
     await askQuestion(root, id, 'Which year?');

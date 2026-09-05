@@ -29,6 +29,11 @@
 
 html, body, #root {
   margin: 0;
+  /* A definite height, not a minimum: .foreman-root is height: 100%, and the
+     modal's scrim is bounded by it. With only a min-height the root was as
+     tall as the board's content, and a ticket's modal was 200px on an empty
+     board (seen live, Plan 12). */
+  height: 100%;
   min-height: 100%;
   background: var(--nim-bg);
   color: var(--nim-text);

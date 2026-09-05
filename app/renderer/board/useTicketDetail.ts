@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getTicket, answerQuestion, setDesignGate, recallTicket, shipTicket, sendMessage, createTicket, type ShipResult } from './foremanClient';
+import { getTicket, answerQuestion, setDesignGate, recallTicket, shipTicket, sendMessage, createTicket, onChanged as onStoreChanged, type ShipResult } from './foremanClient';
 import { startBA } from './agentSession';
 import { titleFrom } from './requestTitle';
 import { inFlight } from '../../shared/transitions';
@@ -65,6 +65,14 @@ export function useTicketDetail(id: string | null, onChanged: () => void): Ticke
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Bumped when main says this ticket changed, so the modal re-reads. Seen
+  // live (Plan 12): a message sent from the chat re-read the ticket before
+  // the autopilot's debounce started BA, and the modal then showed "Run BA"
+  // and "BA finished" over a card that said "BA working".
+  const [generation, setGeneration] = useState(0);
+  useEffect(() => onStoreChanged((e) => {
+    if (id && (e.id === undefined || e.id === id)) setGeneration((g) => g + 1);
+  }), [id]);
 
   // Held in a ref so a caller passing an inline arrow does not refetch on every render.
   const changed = useRef(onChanged);
@@ -79,7 +87,8 @@ export function useTicketDetail(id: string | null, onChanged: () => void): Ticke
     }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    setLoading(true);
+    // A re-read on a push keeps what is shown; only the first read shows a loading state.
+    if (generation === 0) setLoading(true);
     const load = async () => {
       try {
         const next = await getTicket(id);
@@ -104,7 +113,7 @@ export function useTicketDetail(id: string | null, onChanged: () => void): Ticke
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, generation]);
 
   const run = useCallback(
     async (
