@@ -2,15 +2,19 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, mkdir, rm, writeFile, access, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, readFile, access, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { worktreePath, branchName, headOf, ensureWorktree, commitAll } from './worktree';
+import {
+  worktreePath, branchName, headOf, ensureWorktree, commitAll,
+  currentBranch, mergeBase, mergeInProgress, abortMerge, mergeInto, squashMerge, push, removeWorktree,
+} from './worktree';
 
 const exec = promisify(execFile);
 const git = async (cwd: string, args: string[]) =>
   (await exec('git', ['-C', cwd, ...args], { encoding: 'utf8' })).stdout.trim();
 const exists = (p: string) => access(p).then(() => true, () => false);
+const ok = (p: Promise<unknown>) => p.then(() => true, () => false);
 
 let parent: string;
 let root: string;
@@ -167,3 +171,191 @@ describe('commitAll', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Plan 9: the ship's verbs.
+// ---------------------------------------------------------------------------
+
+/** A commit on the project's main: README gains a line. Returns the sha. */
+async function moveMain(line = 'main moved\n'): Promise<string> {
+  await writeFile(path.join(root, 'README.md'), `# app\n${line}`);
+  await git(root, ['add', '-A']);
+  await git(root, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'main moved']);
+  return git(root, ['rev-parse', 'HEAD']);
+}
+
+describe('currentBranch and mergeBase', () => {
+  it('names the checked-out branch, and null when detached or not a repository', async () => {
+    expect(await currentBranch(root)).toBeNull();
+    const head = await initRepo();
+    expect(await currentBranch(root)).toBe('main');
+    await git(root, ['checkout', '-q', '--detach', head]);
+    expect(await currentBranch(root)).toBeNull();
+  });
+
+  it('finds the fork point, which is main\'s head until main moves', async () => {
+    const head = await initRepo();
+    await ensureWorktree(root, 'FM-001');
+    expect(await mergeBase(root, 'main', 'foreman/FM-001')).toBe(head);
+    await moveMain();
+    expect(await mergeBase(root, 'main', 'foreman/FM-001')).toBe(head);
+    expect(await mergeBase(root, 'main', 'nope')).toBeNull();
+  });
+});
+
+describe('mergeInto', () => {
+  it('merges main into the branch cleanly and answers the new head', async () => {
+    await initRepo();
+    const { worktree } = (await ensureWorktree(root, 'FM-001'))!;
+    await writeFile(path.join(worktree, 'a.txt'), 'a\n');
+    await commitAll(worktree, 'FM-001: t (engineer)');
+    const mainHead = await moveMain();
+
+    const r = await mergeInto(worktree, 'main');
+    expect(r).toMatchObject({ ok: true });
+    expect(await mergeBase(root, 'main', 'foreman/FM-001')).toBe(mainHead);
+    expect(await mergeInProgress(worktree)).toBe(false);
+    expect(await git(worktree, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('is a no-op when main has not moved', async () => {
+    await initRepo();
+    const { worktree } = (await ensureWorktree(root, 'FM-001'))!;
+    const before = await git(worktree, ['rev-parse', 'HEAD']);
+    expect(await mergeInto(worktree, 'main')).toEqual({ ok: true, commit: before });
+  });
+
+  it('leaves a conflict in progress and names the files', async () => {
+    await initRepo();
+    const { worktree } = (await ensureWorktree(root, 'FM-001'))!;
+    await writeFile(path.join(worktree, 'README.md'), '# app\nticket side\n');
+    await commitAll(worktree, 'FM-001: t (engineer)');
+    await moveMain('main side\n');
+
+    const r = await mergeInto(worktree, 'main');
+    expect(r).toEqual({ conflict: ['README.md'] });
+    expect(await mergeInProgress(worktree)).toBe(true);
+    expect(await readFile(path.join(worktree, 'README.md'), 'utf8')).toContain('<<<<<<<');
+
+    // The store's commit of Engineer's resolution completes the merge.
+    await writeFile(path.join(worktree, 'README.md'), '# app\nboth sides\n');
+    const sha = await commitAll(worktree, 'FM-001: t (engineer)');
+    expect(sha).toMatch(/^[0-9a-f]{40}$/);
+    expect(await mergeInProgress(worktree)).toBe(false);
+    expect((await git(worktree, ['log', '-1', '--format=%P'])).split(' ')).toHaveLength(2);
+  });
+
+  it('can be abandoned', async () => {
+    await initRepo();
+    const { worktree } = (await ensureWorktree(root, 'FM-001'))!;
+    await writeFile(path.join(worktree, 'README.md'), '# app\nticket side\n');
+    await commitAll(worktree, 'FM-001: t (engineer)');
+    await moveMain('main side\n');
+    await mergeInto(worktree, 'main');
+    await abortMerge(worktree);
+    expect(await mergeInProgress(worktree)).toBe(false);
+    expect(await readFile(path.join(worktree, 'README.md'), 'utf8')).toBe('# app\nticket side\n');
+  });
+});
+
+describe('squashMerge', () => {
+  it('lands the branch on main as one commit with the message, leaving the worktree be', async () => {
+    const head = await initRepo();
+    const { worktree } = (await ensureWorktree(root, 'FM-001'))!;
+    await writeFile(path.join(worktree, 'a.txt'), 'a\n');
+    await commitAll(worktree, 'FM-001: t (engineer)');
+    await writeFile(path.join(worktree, 'b.txt'), 'b\n');
+    await commitAll(worktree, 'FM-001: t (qa)');
+
+    const sha = await squashMerge(root, 'foreman/FM-001', 'FM-001: Add export');
+    expect(sha).toMatch(/^[0-9a-f]{40}$/);
+    expect(await git(root, ['log', '--format=%s', `${head}..main`])).toBe('FM-001: Add export');
+    expect((await git(root, ['log', '-1', '--format=%P'])).split(' ')).toHaveLength(1);
+    expect(await exists(path.join(root, 'a.txt'))).toBe(true);
+    expect(await exists(path.join(root, 'b.txt'))).toBe(true);
+    expect(await git(root, ['status', '--porcelain'])).toBe('');
+  });
+
+  it('returns null and commits nothing when the branch brought nothing', async () => {
+    const head = await initRepo();
+    await ensureWorktree(root, 'FM-001');
+    expect(await squashMerge(root, 'foreman/FM-001', 'FM-001: t')).toBeNull();
+    expect(await git(root, ['rev-parse', 'HEAD'])).toBe(head);
+  });
+
+  it('refuses staged changes in the project rather than sweeping them in', async () => {
+    await initRepo();
+    const { worktree } = (await ensureWorktree(root, 'FM-001'))!;
+    await writeFile(path.join(worktree, 'a.txt'), 'a\n');
+    await commitAll(worktree, 'FM-001: t (engineer)');
+    await writeFile(path.join(root, 'mine.txt'), 'mine\n');
+    await git(root, ['add', 'mine.txt']);
+    await expect(squashMerge(root, 'foreman/FM-001', 'FM-001: t')).rejects.toThrow(/staged changes/);
+  });
+
+  it('lets git refuse when the person\'s unstaged edit would be overwritten, naming the file', async () => {
+    await initRepo();
+    const { worktree } = (await ensureWorktree(root, 'FM-001'))!;
+    await writeFile(path.join(worktree, 'README.md'), '# app\nticket\n');
+    await commitAll(worktree, 'FM-001: t (engineer)');
+    await writeFile(path.join(root, 'README.md'), '# app\nunsaved\n');
+    await expect(squashMerge(root, 'foreman/FM-001', 'FM-001: t')).rejects.toThrow(/README\.md/);
+  });
+
+  it('tolerates unrelated dirty files and the untracked store', async () => {
+    await initRepo();
+    const { worktree } = (await ensureWorktree(root, 'FM-001'))!;
+    await writeFile(path.join(worktree, 'a.txt'), 'a\n');
+    await commitAll(worktree, 'FM-001: t (engineer)');
+    await mkdir(path.join(root, '.foreman', 'FM-001'), { recursive: true });
+    await writeFile(path.join(root, '.foreman', 'FM-001', 'ticket.md'), 'x');
+    await writeFile(path.join(root, 'scratch.txt'), 'scratch\n');
+    expect(await squashMerge(root, 'foreman/FM-001', 'FM-001: t')).toMatch(/^[0-9a-f]{40}$/);
+    expect(await git(root, ['status', '--porcelain'])).toContain('?? scratch.txt');
+  });
+});
+
+describe('push', () => {
+  async function bareRemote(): Promise<string> {
+    const remote = path.join(parent, 'remote.git');
+    await git(parent, ['init', '-q', '--bare', remote]);
+    await git(root, ['remote', 'add', 'origin', remote]);
+    return remote;
+  }
+
+  it('reports no remote as a fact', async () => {
+    await initRepo();
+    expect(await push(root)).toBe('no-remote');
+  });
+
+  it('pushes to the upstream, setting one on the first push', async () => {
+    const head = await initRepo();
+    const remote = await bareRemote();
+    expect(await push(root)).toBe('pushed');
+    expect(await git(remote, ['rev-parse', 'main'])).toBe(head);
+    const moved = await moveMain();
+    expect(await push(root)).toBe('pushed');
+    expect(await git(remote, ['rev-parse', 'main'])).toBe(moved);
+  });
+
+  it('reports a failed push in git\'s words and leaves the commit local', async () => {
+    await initRepo();
+    await git(root, ['remote', 'add', 'origin', path.join(parent, 'missing.git')]);
+    const r = await push(root);
+    expect(r).toMatchObject({ error: expect.stringMatching(/missing\.git|does not appear|not found/i) });
+  });
+});
+
+describe('removeWorktree', () => {
+  it('removes the checkout and the branch, and is fine when they are already gone', async () => {
+    await initRepo();
+    const { worktree, branch } = (await ensureWorktree(root, 'FM-001'))!;
+    await writeFile(path.join(worktree, 'a.txt'), 'a\n'); // dirty: --force covers it
+    await removeWorktree(root, worktree, branch);
+    expect(await exists(worktree)).toBe(false);
+    expect(await ok(git(root, ['rev-parse', '--verify', '--quiet', 'refs/heads/foreman/FM-001']))).toBe(false);
+    expect((await git(root, ['worktree', 'list', '--porcelain'])).match(/^worktree /gm)).toHaveLength(1);
+    await removeWorktree(root, worktree, branch);
+  });
+});
+

@@ -22,8 +22,25 @@ export interface WorktreeInfo {
 }
 
 async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await exec('git', ['-C', cwd, ...args], { encoding: 'utf8' });
-  return stdout.trim();
+  try {
+    const { stdout } = await exec('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+    return stdout.trim();
+  } catch (e) {
+    // execFile's error carries git's own words; those are what a person needs to read.
+    const err = e as Error & { stderr?: string };
+    const stderr = String(err.stderr ?? '').trim();
+    throw new Error(stderr || err.message);
+  }
+}
+
+/**
+ * A person with no git identity still gets a commit, attributed to Foreman,
+ * because the alternative is a ticket that can never leave Dev on a machine
+ * that has never run git.
+ */
+async function identityArgs(cwd: string): Promise<string[]> {
+  const hasIdentity = await ok(git(cwd, ['config', '--get', 'user.email']));
+  return hasIdentity ? [] : ['-c', 'user.name=Foreman', '-c', 'user.email=foreman@localhost'];
 }
 
 const ok = (p: Promise<unknown>) => p.then(() => true, () => false);
@@ -95,8 +112,106 @@ export async function commitAll(worktree: string, message: string): Promise<stri
   await git(worktree, ['add', '-A', '--', '.', ':(exclude)node_modules']);
   const clean = await ok(git(worktree, ['diff', '--cached', '--quiet']));
   if (clean) return null;
-  const hasIdentity = await ok(git(worktree, ['config', '--get', 'user.email']));
-  const identity = hasIdentity ? [] : ['-c', 'user.name=Foreman', '-c', 'user.email=foreman@localhost'];
-  await git(worktree, [...identity, 'commit', '-q', '-m', message]);
+  await git(worktree, [...(await identityArgs(worktree)), 'commit', '-q', '-m', message]);
   return git(worktree, ['rev-parse', 'HEAD']);
+}
+
+// ---------------------------------------------------------------------------
+// Plan 9: the ship. Sync, squash, push, remove. Still the store's git only.
+// ---------------------------------------------------------------------------
+
+/** The branch a repository has checked out, or null when detached or not a repository. */
+export async function currentBranch(root: string): Promise<string | null> {
+  try {
+    return (await git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'])) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** The fork point of two refs, or null when either is unknown. */
+export async function mergeBase(root: string, a: string, b: string): Promise<string | null> {
+  try {
+    return await git(root, ['merge-base', a, b]);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a merge is half done in this checkout — `MERGE_HEAD` exists. */
+export async function mergeInProgress(worktree: string): Promise<boolean> {
+  return ok(git(worktree, ['rev-parse', '--quiet', '--verify', 'MERGE_HEAD']));
+}
+
+export async function abortMerge(worktree: string): Promise<void> {
+  await git(worktree, ['merge', '--abort']).catch(() => undefined);
+}
+
+export type MergeResult =
+  | { ok: true; commit: string }
+  | { conflict: string[] };
+
+/**
+ * Merge `branch` into the checkout at `worktree`. A clean merge (or an
+ * up-to-date one) answers with the resulting head. A conflict is left in
+ * progress — the files carry markers and `MERGE_HEAD` stands — and the
+ * conflicted paths are returned, because the next thing to happen is an
+ * Engineer session in that worktree, and the store's commit of its work is
+ * what completes the merge.
+ */
+export async function mergeInto(worktree: string, branch: string): Promise<MergeResult> {
+  try {
+    await git(worktree, [...(await identityArgs(worktree)), 'merge', '--no-edit', branch]);
+  } catch (e) {
+    const conflicted = (await git(worktree, ['diff', '--name-only', '--diff-filter=U']).catch(() => ''))
+      .split('\n').filter(Boolean);
+    if (conflicted.length === 0) throw e;
+    return { conflict: conflicted };
+  }
+  return { ok: true, commit: await git(worktree, ['rev-parse', 'HEAD']) };
+}
+
+/**
+ * One commit on the project's own branch carrying everything on `branch`.
+ * Refuses when the project has staged changes, because `git commit` would
+ * sweep them into the ship; git itself refuses when unstaged changes would
+ * be overwritten, and its message names the files. Returns null when the
+ * branch brought nothing new, so the caller never writes an empty commit.
+ */
+export async function squashMerge(root: string, branch: string, message: string): Promise<string | null> {
+  if (!(await ok(git(root, ['diff', '--cached', '--quiet'])))) {
+    throw new Error('The project has staged changes. Commit or unstage them, then ship again.');
+  }
+  await git(root, ['merge', '--squash', branch]);
+  if (await ok(git(root, ['diff', '--cached', '--quiet']))) return null;
+  await git(root, [...(await identityArgs(root)), 'commit', '-q', '-m', message]);
+  return git(root, ['rev-parse', 'HEAD']);
+}
+
+export type PushResult = 'pushed' | 'no-remote' | { error: string };
+
+/**
+ * Push the project's branch to its upstream, or to the first remote when it
+ * has none yet. No remote at all is a fact, not a failure; a push that fails
+ * is reported and the ship stands locally.
+ */
+export async function push(root: string): Promise<PushResult> {
+  const remotes = (await git(root, ['remote']).catch(() => '')).split('\n').filter(Boolean);
+  if (remotes.length === 0) return 'no-remote';
+  const branch = await currentBranch(root);
+  if (!branch) return { error: 'The project is not on a branch.' };
+  const hasUpstream = await ok(git(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']));
+  try {
+    await git(root, hasUpstream ? ['push', '--quiet'] : ['push', '--quiet', '-u', remotes[0], branch]);
+    return 'pushed';
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** Remove a ticket's worktree and branch. Nothing here throws: what is already gone is fine. */
+export async function removeWorktree(root: string, worktree: string, branch: string): Promise<void> {
+  await git(root, ['worktree', 'remove', '--force', worktree]).catch(() => undefined);
+  await git(root, ['worktree', 'prune']).catch(() => undefined);
+  await git(root, ['branch', '-D', branch]).catch(() => undefined);
 }
