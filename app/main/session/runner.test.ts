@@ -97,6 +97,20 @@ describe('run', () => {
     expect((d.query as ReturnType<typeof vi.fn>).mock.calls[0][0].prompt).toBe('Write requirements for Foreman ticket FM-001.');
   });
 
+  it('builds the env with the worktree and names it in the prompt (Plan 8b)', async () => {
+    const { q } = fakeQuery([
+      { type: 'result', subtype: 'success', is_error: false, session_id: 's9', num_turns: 1, total_cost_usd: 0, result: 'done' },
+    ]);
+    const env = vi.fn(async () => ({ PATH: '/x' }));
+    const d = deps(q, { env });
+    const wt = '/x/.foreman-worktrees/app/FM-001';
+    await run({ role: 'engineer', ticketId: 'FM-001', cwd: wt, worktree: wt }, d);
+    expect(env).toHaveBeenCalledWith('engineer', wt);
+    const { prompt, options } = (d.query as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(prompt).toContain(`worktree at ${wt}`);
+    expect(options.cwd).toBe(wt);
+  });
+
   it('reports an error result by its subtype', async () => {
     const { q } = fakeQuery([
       { type: 'result', subtype: 'error_max_turns', is_error: true, session_id: 's2', num_turns: 60, total_cost_usd: 1, errors: [] },

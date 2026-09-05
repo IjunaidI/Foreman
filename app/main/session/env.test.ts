@@ -86,3 +86,16 @@ describe('loginShellEnv', () => {
     expect(parseNullSeparatedEnv('A=1\n2\0B=3\0')).toEqual({ A: '1\n2', B: '3' });
   });
 });
+
+describe('buildSpawnEnv and the worktree (Plan 8b)', () => {
+  const wt = '/x/.foreman-worktrees/app/FM-001';
+
+  it('hands the guard the worktree when the store gave one', () => {
+    expect(buildSpawnEnv({}, {}, 'engineer', wt).FOREMAN_WORKTREE).toBe(wt);
+  });
+
+  it('carries no worktree otherwise, even if the parent process had one', () => {
+    expect(buildSpawnEnv({ FOREMAN_WORKTREE: '/stale' }, {}, 'ba')).not.toHaveProperty('FOREMAN_WORKTREE');
+    expect(buildSpawnEnv({}, { FOREMAN_WORKTREE: '/stale' }, 'engineer')).not.toHaveProperty('FOREMAN_WORKTREE');
+  });
+});

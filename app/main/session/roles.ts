@@ -71,17 +71,30 @@ export function allowedTools(role: RoleId): string[] {
 /**
  * The sentence that starts a role. The role is the session, so there is no
  * subagent to summon; the re-run form names the QA failure so Engineer reads
- * the report first.
+ * the report first. When the store gave the role a worktree (Plan 8b) the
+ * prompt says so — the session's cwd already is the worktree and the guard
+ * enforces it; the sentence is the first of three ways the role learns where
+ * it works, not the only one.
  */
-export function promptFor(role: RoleId, ticketId: string, o: { attempt?: number; limit?: number } = {}): string {
+export function promptFor(
+  role: RoleId,
+  ticketId: string,
+  o: { attempt?: number; limit?: number; worktree?: string } = {}
+): string {
+  let prompt: string;
   if (role === 'engineer' && o.attempt && o.attempt > 0) {
-    return `QA failed Foreman ticket ${ticketId} on attempt ${o.attempt} of ${o.limit ?? 3}. Fix it.`;
+    prompt = `QA failed Foreman ticket ${ticketId} on attempt ${o.attempt} of ${o.limit ?? 3}. Fix it.`;
+  } else {
+    switch (role) {
+      case 'ba': prompt = `Write requirements for Foreman ticket ${ticketId}.`; break;
+      case 'engineer': prompt = `Implement Foreman ticket ${ticketId}.`; break;
+      case 'qa': prompt = `Test Foreman ticket ${ticketId}.`; break;
+    }
   }
-  switch (role) {
-    case 'ba': return `Write requirements for Foreman ticket ${ticketId}.`;
-    case 'engineer': return `Implement Foreman ticket ${ticketId}.`;
-    case 'qa': return `Test Foreman ticket ${ticketId}.`;
+  if (o.worktree && role !== 'ba') {
+    prompt += ` Your working directory is the ticket's worktree at ${o.worktree}. Work only inside it.`;
   }
+  return prompt;
 }
 
 /** Throws if any role lists a tool no agent may call. Runs at module load so the app cannot start wrong. */

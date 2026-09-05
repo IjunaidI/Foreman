@@ -11,6 +11,7 @@
 import type { RoleId } from '../shared/types';
 import type { ChangedEvent, StartRunArgs, StartRunResult } from '../shared/ipc';
 import type { ToolTable } from './tools';
+import type { RunPlace } from './store/ticketStore';
 import type { RunRequest, RunOutcome } from './session/runner';
 import type { Feed } from './session/feed';
 import { ROLES } from './session/roles';
@@ -47,11 +48,15 @@ export function createRuns(deps: RunsDeps): Runs {
   const inFlight = new Map<string, Promise<void>>();
   const listeners = new Set<SettledListener>();
 
-  async function execute(role: RoleId, id: string, cwd: string, a: StartRunArgs): Promise<void> {
+  async function execute(role: RoleId, id: string, place: RunPlace, a: StartRunArgs): Promise<void> {
     let outcome: RunOutcome = { status: 'error', error: 'The run never started.' };
     deps.feed.start(id, role);
     try {
-      outcome = await deps.runner({ role, ticketId: id, cwd, attempt: a.attempt, limit: a.limit });
+      outcome = await deps.runner({
+        role, ticketId: id, cwd: place.cwd,
+        ...(place.worktree ? { worktree: place.worktree } : {}),
+        attempt: a.attempt, limit: a.limit,
+      });
     } catch (e) {
       outcome = { status: 'error', error: (e as Error).message };
     } finally {
@@ -77,17 +82,16 @@ export function createRuns(deps: RunsDeps): Runs {
       // still writing must see the run as taken.
       let release!: () => void;
       inFlight.set(k, new Promise<void>((r) => { release = r; }));
-      let cwd: string;
+      let place: RunPlace;
       try {
-        const place = await deps.tools.prepare_run({ id, role }) as { cwd: string };
-        cwd = place.cwd;
+        place = await deps.tools.prepare_run({ id, role });
       } catch (e) {
         inFlight.delete(k);
         release();
         return { started: false, reason: (e as Error).message };
       }
       deps.notify({ reason: 'run_started', id });
-      const done = execute(role, id, cwd, a).finally(release);
+      const done = execute(role, id, place, a).finally(release);
       inFlight.set(k, done);
       return { started: true };
     },

@@ -74,3 +74,23 @@ describe('promptFor', () => {
     }
   });
 });
+
+describe('promptFor and the worktree (Plan 8b)', () => {
+  const wt = '/x/.foreman-worktrees/app/FM-001';
+
+  it('tells Engineer and QA where they work when the store gave them a worktree', () => {
+    expect(promptFor('engineer', 'FM-001', { worktree: wt }))
+      .toBe(`Implement Foreman ticket FM-001. Your working directory is the ticket's worktree at ${wt}. Work only inside it.`);
+    expect(promptFor('qa', 'FM-001', { worktree: wt })).toContain(`worktree at ${wt}. Work only inside it.`);
+  });
+
+  it('tells a re-run Engineer the same', () => {
+    expect(promptFor('engineer', 'FM-001', { attempt: 1, limit: 3, worktree: wt }))
+      .toBe(`QA failed Foreman ticket FM-001 on attempt 1 of 3. Fix it. Your working directory is the ticket's worktree at ${wt}. Work only inside it.`);
+  });
+
+  it('says nothing about a worktree to BA, or when the store gave none', () => {
+    expect(promptFor('ba', 'FM-001', { worktree: wt })).toBe('Write requirements for Foreman ticket FM-001.');
+    expect(promptFor('engineer', 'FM-001')).not.toContain('worktree');
+  });
+});

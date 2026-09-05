@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, realpath } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuns } from './runs';
@@ -10,7 +11,7 @@ import { Feed } from './session/feed';
 import type { RunOutcome, RunRequest } from './session/runner';
 
 async function harness(runner?: (req: RunRequest) => Promise<RunOutcome>) {
-  const root = await mkdtemp(path.join(tmpdir(), 'foreman-runs-'));
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'foreman-runs-')));
   const tools = createTools(root);
   const { id } = await tools.create_ticket({ title: 'Add export', summary: '' });
   const feed = new Feed();
@@ -100,6 +101,22 @@ describe('runs', () => {
       h.gate.release();
       await h.runs.idle();
     } finally { await h.cleanup(); }
+  });
+
+  it('hands the runner the worktree when the project is a repository (Plan 8b)', async () => {
+    const h = await harness();
+    try {
+      const git = (args: string[]) => execFile('git', ['-C', h.root, ...args]);
+      await new Promise<void>((res, rej) => git(['init', '-q']).on('exit', (c) => (c ? rej(new Error('init')) : res())));
+      await new Promise<void>((res, rej) => git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init']).on('exit', (c) => (c ? rej(new Error('commit')) : res())));
+      await h.runs.start({ role: 'engineer', id: h.id });
+      await vi.waitFor(() => expect(h.runner).toHaveBeenCalledTimes(1));
+      const req = h.runner.mock.calls[0][0];
+      const wt = path.join(path.dirname(h.root), '.foreman-worktrees', path.basename(h.root), h.id);
+      expect(req).toMatchObject({ cwd: wt, worktree: wt });
+      h.gate.release();
+      await h.runs.idle();
+    } finally { await h.cleanup(); await rm(path.join(path.dirname(h.root), '.foreman-worktrees', path.basename(h.root)), { recursive: true, force: true }); }
   });
 
   it('reaps a run left open by an earlier process, but never one it owns', async () => {

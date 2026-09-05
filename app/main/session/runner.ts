@@ -26,7 +26,10 @@ export const RUN_TIME_BOX_MS = 30 * 60 * 1000;
 export interface RunRequest {
   role: RoleId;
   ticketId: string;
+  /** Where the session runs. The ticket's worktree when the store gave one, else the project. */
   cwd: string;
+  /** Set when `cwd` is a worktree (Plan 8b): named in the prompt and handed to the guard through the env. */
+  worktree?: string;
   attempt?: number;
   limit?: number;
 }
@@ -34,7 +37,7 @@ export interface RunRequest {
 export interface RunnerDeps {
   query: typeof sdkQuery;
   server(role: RoleId): McpSdkServerConfigWithInstance;
-  env(role: RoleId): Promise<Record<string, string>>;
+  env(role: RoleId, worktree?: string): Promise<Record<string, string>>;
   binary: string;
   pluginDir: string;
   onEvent(ticketId: string, ev: RunEvent): void;
@@ -96,7 +99,7 @@ export async function run(req: RunRequest, deps: RunnerDeps): Promise<RunOutcome
 
   let env: Record<string, string>;
   try {
-    env = await deps.env(req.role);
+    env = await deps.env(req.role, req.worktree);
   } catch (e) {
     return { status: 'error', error: (e as Error).message };
   }

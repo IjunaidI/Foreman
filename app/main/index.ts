@@ -94,7 +94,7 @@ async function main(): Promise<void> {
   const runnerDeps: RunnerDeps = {
     query,
     server: (role) => createRoleServer(role, tools),
-    env: async (role) => buildSpawnEnv(process.env, await shellEnv, role),
+    env: async (role, worktree) => buildSpawnEnv(process.env, await shellEnv, role, worktree),
     binary: nativeBinaryPath({
       packaged: app.isPackaged,
       resourcesPath: process.resourcesPath,

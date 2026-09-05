@@ -71,7 +71,8 @@ export async function loginShellEnv(exec: ExecFn = defaultExec, shell: string = 
 export function buildSpawnEnv(
   processEnv: NodeJS.ProcessEnv,
   shellEnv: Record<string, string>,
-  role: RoleId
+  role: RoleId,
+  worktree?: string
 ): Record<string, string> {
   const env: Record<string, string> = {
     ...withoutKeys(processEnv),
@@ -84,6 +85,11 @@ export function buildSpawnEnv(
     // guard reads it when the payload carries no agent_type.
     FOREMAN_ROLE: role,
   };
+  // The guard confines Engineer and QA writes to exactly this path (Plan 8b).
+  // Absent when the store gave no worktree, and the rule then does not apply;
+  // a stale value from the parent env must never leak into a run without one.
+  delete env.FOREMAN_WORKTREE;
+  if (worktree) env.FOREMAN_WORKTREE = worktree;
   if (shellEnv.PATH) env.PATH = shellEnv.PATH;
   for (const k of STRIPPED_KEYS) {
     if (k in env) throw new KeySurvivedError(k);
