@@ -14,6 +14,8 @@ const QA_NATIVE_TOOLS = ROLES.qa.natives;
 
 const PLUGIN = path.join(import.meta.dirname, '..', 'claude-plugin');
 const read = (rel: string) => readFileSync(path.join(PLUGIN, rel), 'utf8');
+/** The guard is a shell wrapper over a python file; structural checks read both. */
+const guard = () => read('hooks/guard-store.sh') + read('hooks/guard-store.py');
 
 function grantedTools(agent = 'ba'): string[] {
   const { data } = parseFrontmatter<{ tools?: string }>(read(`agents/${agent}.md`));
@@ -57,14 +59,14 @@ describe('the BA subagent allowlist', () => {
 
 describe('the PreToolUse guard', () => {
   it('denies every withheld tool by name', () => {
-    const script = read('hooks/guard-store.sh');
+    const script = guard();
     for (const withheld of WITHHELD_FROM_AGENTS) {
       expect(script, `guard must name ${withheld}`).toContain(withheld);
     }
   });
 
   it('denies direct edits to the store', () => {
-    expect(read('hooks/guard-store.sh')).toContain('.foreman/');
+    expect(guard()).toContain('.foreman/');
   });
 
   it('wires the guard on both the file-write and MCP surfaces', () => {
@@ -133,7 +135,7 @@ describe('the guard on QA', () => {
   // Task 1 established that agent_type carries the namespaced agent name for a
   // subagent call and is absent for the main session.
   it('scopes QA writes by the calling agent', () => {
-    const script = read('hooks/guard-store.sh');
+    const script = guard();
     expect(script).toContain('agent_type');
     expect(script).toContain('foreman:qa');
   });
@@ -142,7 +144,7 @@ describe('the guard on QA', () => {
   // agent could redirect into source through the shell — the same bypass a
   // heredoc gave around the .foreman/ rule.
   it('closes the shell route around that scope', () => {
-    expect(read('hooks/guard-store.sh')).toContain('qa_bash_offender');
+    expect(guard()).toContain('qa_bash_offender');
   });
 });
 
@@ -155,7 +157,7 @@ describe('the guard on Bash', () => {
   });
 
   it('reads the command out of the payload', () => {
-    expect(read('hooks/guard-store.sh')).toContain('command');
+    expect(guard()).toContain('command');
   });
 });
 
@@ -198,8 +200,25 @@ describe('the plugin after the move', () => {
   });
 
   it('keys the QA rule on FOREMAN_ROLE as well as agent_type', () => {
-    const guard = read('hooks/guard-store.sh');
-    expect(guard).toContain('FOREMAN_ROLE');
-    expect(guard).toMatch(/agent_type[^\n]*foreman:qa[^\n]*\|\|[^\n]*FOREMAN_ROLE/);
+    const text = guard();
+    expect(text).toContain("FOREMAN_ROLE");
+    expect(text).toMatch(/agent_type[^\n]*foreman:qa[^\n]* or [^\n]*role/);
+    expect(text).toContain("os.environ.get('FOREMAN_ROLE'");
+  });
+});
+
+describe('the guard on the worktree (Plan 8b)', () => {
+  it('confines Engineer and QA writes to FOREMAN_WORKTREE, by tool and through the shell', () => {
+    const script = guard();
+    expect(script).toContain('FOREMAN_WORKTREE');
+    expect(script).toContain('worktree_bash_offender');
+    expect(script).toContain('git_offender');
+  });
+
+  // The store rule used to match `*/.foreman*`, which every worktree path
+  // satisfies. The piped tests prove the behaviour; this guards the shape.
+  it('no longer matches the store by a bare prefix', () => {
+    expect(guard()).not.toContain('*/.foreman*');
+    expect(guard()).toContain('mentions_store');
   });
 });
