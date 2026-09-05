@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, mkdir, rm, writeFile, readFile, access, realpath } from 'node:fs/promises';
@@ -9,6 +9,8 @@ import {
   worktreePath, branchName, headOf, ensureWorktree, commitAll,
   currentBranch, mergeBase, mergeInProgress, abortMerge, mergeInto, squashMerge, push, removeWorktree,
 } from './worktree';
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const exec = promisify(execFile);
 const git = async (cwd: string, args: string[]) =>

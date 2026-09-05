@@ -56,6 +56,7 @@ export function createRuns(deps: RunsDeps): Runs {
         role, ticketId: id, cwd: place.cwd,
         ...(place.worktree ? { worktree: place.worktree } : {}),
         attempt: a.attempt, limit: a.limit,
+        ...(a.task ? { task: a.task, files: a.files } : {}),
       });
     } catch (e) {
       outcome = { status: 'error', error: (e as Error).message };

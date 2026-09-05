@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
@@ -10,6 +10,9 @@ import path from 'node:path';
  * JSON naming the reason. Needs bash and python3 on PATH, which the CLI needs
  * too.
  */
+// One process per decision, but a case with twenty decisions needs more than 5 s under a full run.
+vi.setConfig({ testTimeout: 30_000 });
+
 const SCRIPT = path.join(import.meta.dirname, '..', 'claude-plugin', 'hooks', 'guard-store.sh');
 
 type Payload = { tool_name: string; agent_type?: string; cwd?: string; tool_input: Record<string, string> };

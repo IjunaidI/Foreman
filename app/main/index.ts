@@ -23,6 +23,7 @@ import { resolveProject } from './project';
 import { readSettings, writeSettings } from './settings';
 import { createRuns } from './runs';
 import { createAutopilot } from './autopilot';
+import { createShips } from './ship';
 import { Feed } from './session/feed';
 import { createRoleServer } from './session/server';
 import { run, diagnosticHooks, type RunnerDeps } from './session/runner';
@@ -116,11 +117,22 @@ async function main(): Promise<void> {
   const runs = createRuns({ tools, runner: (req) => run(req, runnerDeps), feed, notify, log });
   await runs.reapOrphans();
 
+  // The ship (Plan 9). QA's recorded command re-runs under the login shell's env, like a role.
+  const ships = createShips({
+    root: project,
+    env: async () => buildSpawnEnv(process.env, await shellEnv, 'qa'),
+    notify,
+    log,
+  });
+  const autoShipOn = () => readSettings(settingsFile).autoShip.includes(project);
+
   const autopilot = createAutopilot({
     list: async () => (await tools.list_tickets()).tickets,
     start: async (role, id, opts) => (await runs.start({ role, id, ...opts })).started,
     // A git project builds every ticket in its own worktree, so nothing is serialised.
     isolated: async () => (await headOf(project)) !== null,
+    autoShip: autoShipOn,
+    ship: (id) => ships.ship(id),
     read: () => readSettings(settingsFile).autopilot,
     write: (on) => writeSettings(settingsFile, { ...readSettings(settingsFile), autopilot: on }),
     notify,
@@ -133,6 +145,21 @@ async function main(): Promise<void> {
     get_autopilot: async () => autopilot.isOn(),
     set_autopilot: async ({ on }) => { autopilot.setOn(Boolean(on)); return { ok: true }; },
     start_run: async (a) => runs.start(a as unknown as StartRunArgs),
+    ship_ticket: async ({ id }) => {
+      if (typeof id !== 'string') throw new Error('id is required');
+      const r = await ships.ship(id);
+      autopilot.schedule();
+      return r;
+    },
+    get_auto_ship: async () => autoShipOn(),
+    set_auto_ship: async ({ on }) => {
+      const s = readSettings(settingsFile);
+      const rest = s.autoShip.filter((p) => p !== project);
+      writeSettings(settingsFile, { ...s, autoShip: on ? [...rest, project] : rest });
+      notify({ reason: 'ship' });
+      if (on) autopilot.schedule();
+      return { ok: true };
+    },
   };
 
   ipcMain.handle(CALL_CHANNEL, async (_e, name: string, args: Record<string, unknown> = {}) => {

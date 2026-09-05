@@ -136,3 +136,16 @@ describe('runs', () => {
     } finally { await h.cleanup(); }
   });
 });
+
+describe('runs and a sync conflict (Plan 9)', () => {
+  it('passes the resolve task and its files to the runner', async () => {
+    const h = await harness();
+    try {
+      await h.runs.start({ role: 'engineer', id: h.id, task: 'resolve', files: ['a.js'] });
+      await vi.waitFor(() => expect(h.runner).toHaveBeenCalledTimes(1));
+      expect(h.runner.mock.calls[0][0]).toMatchObject({ task: 'resolve', files: ['a.js'] });
+      h.gate.release();
+      await h.runs.idle();
+    } finally { await h.cleanup(); }
+  });
+});

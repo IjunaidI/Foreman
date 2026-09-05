@@ -121,3 +121,42 @@ describe('autopilot', () => {
     expect(h.log).toHaveBeenCalledWith(expect.stringContaining('boom'));
   });
 });
+
+describe('autopilot and auto-ship (Plan 9)', () => {
+  const ready = (id: string) => dev(id, {
+    stage: 'review',
+    gates: {
+      design: { verdict: 'PASS', at: '', by: 'auto' },
+      verdict: { verdict: 'PASS', at: '', by: 'qa' },
+    },
+    branch: `foreman/${id}`,
+  });
+
+  it('ships a fresh PASS when auto-ship is on, one per tick, and ticks again when it ends', async () => {
+    const ship = vi.fn(async () => ({ shipped: true }));
+    const h = harness([ready('FM-201'), ready('FM-202')], { autoShip: () => true, ship });
+    await h.ap.tick();
+    expect(ship).toHaveBeenCalledTimes(1);
+    expect(ship).toHaveBeenCalledWith('FM-201');
+    expect(h.log).toHaveBeenCalledWith('autopilot: shipping FM-201');
+  });
+
+  it('ships nothing when auto-ship is off, or the verdict is not a fresh PASS', async () => {
+    const ship = vi.fn(async () => ({ shipped: true }));
+    const off = harness([ready('FM-201')], { autoShip: () => false, ship });
+    await off.ap.tick();
+    expect(ship).not.toHaveBeenCalled();
+    const concerns = ready('FM-203');
+    concerns.ticket.gates.verdict = { verdict: 'CONCERNS', at: '', by: 'qa' };
+    const on = harness([concerns], { autoShip: () => true, ship });
+    await on.ap.tick();
+    expect(ship).not.toHaveBeenCalled();
+  });
+
+  it('logs a ship that throws rather than dying', async () => {
+    const ship = vi.fn(async () => { throw new Error('git missing'); });
+    const h = harness([ready('FM-201')], { autoShip: () => true, ship });
+    await h.ap.tick();
+    await vi.waitFor(() => expect(h.log).toHaveBeenCalledWith(expect.stringContaining('git missing')));
+  });
+});

@@ -7,6 +7,7 @@
  * during a tick queues exactly one more. On unless a person turned it off.
  */
 import { tick, type Started, type RunOptions } from '../shared/autopilot';
+import { nextShip } from '../shared/transitions';
 import type { TicketRecord } from '../shared/ticketSchema';
 import type { RoleId } from '../shared/types';
 import type { ChangedEvent } from '../shared/ipc';
@@ -23,6 +24,9 @@ export interface AutopilotDeps {
    * initialised while the app runs. Absent means no.
    */
   isolated?(): Promise<boolean> | boolean;
+  /** Auto-ship (Plan 9): whether it is on for this project, and how to ship. Absent means never. */
+  autoShip?(): boolean;
+  ship?(id: string): Promise<unknown>;
   read(): boolean;
   write(on: boolean): void;
   notify(e: ChangedEvent): void;
@@ -75,6 +79,20 @@ export function createAutopilot(deps: AutopilotDeps): Autopilot {
       }
     }, Date.now(), { isolated });
     for (const s of started) deps.log(`autopilot: started ${s.role} on ${s.id}`);
+    // A fresh PASS ships itself when the person turned that on. Not awaited:
+    // a ship can run QA's command for minutes, and the ticket's own `ship`
+    // record plus the one-at-a-time rule in ship.ts keep a second tick from
+    // starting another. Its end schedules the next tick.
+    if (deps.autoShip?.() && deps.ship) {
+      const startedIds = new Set(started.map((s) => s.id));
+      const due = records.find((r) => !startedIds.has(r.ticket.id) && nextShip(r));
+      if (due) {
+        deps.log(`autopilot: shipping ${due.ticket.id}`);
+        void deps.ship(due.ticket.id)
+          .catch((e: Error) => deps.log(`autopilot: ship of ${due.ticket.id} failed: ${e.message}`))
+          .finally(() => self.schedule());
+      }
+    }
     return started;
   }
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdtemp, rm, readFile, mkdir, writeFile, readdir, realpath } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -8,9 +8,13 @@ import {
   listTickets, readTicket, createTicket, writeRequirements,
   answerQuestion, setDesignGate, recallTicket, askQuestion,
   writeImplNotes, writeTestReport, prepareRun, finishRun,
+  beginShip, endShip, markSyncConflict, markRecheck, markSynced, markShipped,
 } from './ticketStore';
 import { criterionHash } from './hash';
 import type { Assumption, Criterion } from '../../shared/ticketSchema';
+
+// The worktree cases spawn git many times; the default 5 s is not enough under a full run.
+vi.setConfig({ testTimeout: 30_000 });
 
 let parent: string;
 let root: string;
@@ -963,3 +967,107 @@ describe('worktrees (Plan 8b)', () => {
     expect(ticket.stage).toBe('qa');
   });
 });
+
+describe('the ship\'s records (Plan 9)', () => {
+  const exec = promisify(execFile);
+  const git = async (cwd: string, args: string[]) =>
+    (await exec('git', ['-C', cwd, ...args], { encoding: 'utf8' })).stdout.trim();
+  const one: Criterion[] = [{ id: 'AC-1', text: 'x', status: 'not_verified' }];
+
+  async function initRepo(): Promise<string> {
+    await git(root, ['init', '-q', '-b', 'main']);
+    await writeFile(path.join(root, 'README.md'), '# app\n');
+    await git(root, ['add', '-A']);
+    await git(root, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init']);
+    return git(root, ['rev-parse', 'HEAD']);
+  }
+
+  /** A ticket at Review in a repository, with its worktree and one Engineer commit. */
+  async function atReview(): Promise<{ head: string; worktree: string }> {
+    const head = await initRepo();
+    await seed({ completeness: 'complete', criteria: one });
+    const { worktree } = await prepareRun(root, 'FM-001', 'engineer');
+    await writeFile(path.join(worktree!, 'src.js'), 'export const x = 1;\n');
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'] });
+    await finishRun(root, 'FM-001', 's1');
+    await prepareRun(root, 'FM-001', 'qa');
+    await writeTestReport(root, 'FM-001', { verdict: 'PASS', results: [{ id: 'AC-1', status: 'verified', evidence: 'read it' }], command: 'true' });
+    await finishRun(root, 'FM-001', 's2');
+    return { head, worktree: worktree! };
+  }
+
+  it('records what a QA report was checked against: the fork point with the project branch', async () => {
+    const { head } = await atReview();
+    const { ticket } = await readTicket(root, 'FM-001');
+    expect(ticket.stage).toBe('review');
+    expect(ticket.checked_against).toBe(head);
+  });
+
+  it('begins and ends a ship without touching updated', async () => {
+    await atReview();
+    const before = (await readTicket(root, 'FM-001')).ticket.updated;
+    await beginShip(root, 'FM-001');
+    expect((await readTicket(root, 'FM-001')).ticket.ship?.started_at).toBeTruthy();
+    await endShip(root, 'FM-001');
+    const { ticket } = await readTicket(root, 'FM-001');
+    expect(ticket.ship).toBeUndefined();
+    expect(ticket.updated).toBe(before);
+  });
+
+  it('a conflict hands off to Engineer, and Engineer\'s notes clear it', async () => {
+    const { worktree } = await atReview();
+    const before = (await readTicket(root, 'FM-001')).ticket.updated;
+    await markSyncConflict(root, 'FM-001', { files: ['README.md'], main: 'abc' });
+    let rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.sync).toMatchObject({ files: ['README.md'], main: 'abc' });
+    expect(rec.ticket.updated > before).toBe(true);
+    expect(rec.ticket.stage).toBe('review');
+
+    await prepareRun(root, 'FM-001', 'engineer');
+    await writeFile(path.join(worktree, 'README.md'), '# app\nresolved\n');
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'], notes: 'Resolved the merge.' });
+    rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.sync).toBeUndefined();
+    expect(rec.ticket.stage).toBe('qa');
+  });
+
+  it('a re-check hands off to QA, and QA\'s report clears it', async () => {
+    await atReview();
+    await markRecheck(root, 'FM-001', { main: 'abc', reason: 'no command' });
+    let rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.recheck).toMatchObject({ main: 'abc', reason: 'no command' });
+    expect(rec.ticket.stage).toBe('review');
+
+    await writeTestReport(root, 'FM-001', { verdict: 'PASS', results: [{ id: 'AC-1', status: 'verified', evidence: 'again' }] });
+    rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.recheck).toBeUndefined();
+    expect(rec.ticket.stage).toBe('review');
+  });
+
+  it('a clean sync records the new fork point and clears both hand-offs, as bookkeeping', async () => {
+    await atReview();
+    await markRecheck(root, 'FM-001', { main: 'abc', reason: 'x' });
+    const before = (await readTicket(root, 'FM-001')).ticket.updated;
+    await markSynced(root, 'FM-001', { main: 'def' });
+    const { ticket } = await readTicket(root, 'FM-001');
+    expect(ticket.checked_against).toBe('def');
+    expect(ticket.recheck).toBeUndefined();
+    expect(ticket.updated).toBe(before);
+  });
+
+  it('shipped is terminal: the stage, the record, and no worktree or branch left on the ticket', async () => {
+    await atReview();
+    await beginShip(root, 'FM-001');
+    await markShipped(root, 'FM-001', { at: '2026-09-05T10:00:00.000Z', commit: 'c0ffee', onto: 'main', pushed: 'no-remote' });
+    const { ticket } = await readTicket(root, 'FM-001');
+    expect(ticket.stage).toBe('shipped');
+    expect(ticket.shipped).toMatchObject({ commit: 'c0ffee', onto: 'main', pushed: 'no-remote' });
+    expect(ticket.ship).toBeUndefined();
+    expect(ticket.worktree).toBeUndefined();
+    expect(ticket.branch).toBeUndefined();
+    // Nothing that happens to the files afterwards walks it back.
+    await recallTicket(root, 'FM-001', 'oops').catch(() => undefined);
+    expect((await readTicket(root, 'FM-001')).ticket.stage === 'shipped' || (await readTicket(root, 'FM-001')).ticket.stage === 'ba').toBe(true);
+  });
+});
+

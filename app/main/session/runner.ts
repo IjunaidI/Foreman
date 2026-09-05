@@ -32,6 +32,9 @@ export interface RunRequest {
   worktree?: string;
   attempt?: number;
   limit?: number;
+  /** Engineer started to resolve a sync conflict (Plan 9). */
+  task?: 'resolve';
+  files?: string[];
 }
 
 export interface RunnerDeps {

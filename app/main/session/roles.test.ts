@@ -94,3 +94,15 @@ describe('promptFor and the worktree (Plan 8b)', () => {
     expect(promptFor('engineer', 'FM-001')).not.toContain('worktree');
   });
 });
+
+describe('promptFor and a sync conflict (Plan 9)', () => {
+  it('tells Engineer main moved, names the files, and asks for notes', () => {
+    const p = promptFor('engineer', 'FM-003', { task: 'resolve', files: ['index.html', 'src/app.js'], worktree: '/w' });
+    expect(p).toBe("Main moved under Foreman ticket FM-003 and merging it into the ticket's branch left conflicts in index.html, src/app.js. Resolve them so every acceptance criterion still holds, run the project's checks, then write your notes. Your working directory is the ticket's worktree at /w. Work only inside it.");
+  });
+
+  it('wins over the retry form, and applies to Engineer only', () => {
+    expect(promptFor('engineer', 'FM-003', { task: 'resolve', attempt: 1, limit: 3 })).toContain('Main moved');
+    expect(promptFor('qa', 'FM-003', { task: 'resolve' })).toBe('Test Foreman ticket FM-003.');
+  });
+});

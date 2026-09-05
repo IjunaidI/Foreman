@@ -233,3 +233,11 @@ describe.each(['engineer', 'qa'] as const)('the %s rubric and the worktree (Plan
   });
 });
 
+describe('the engineer rubric and a moved main (Plan 9)', () => {
+  it('tells Engineer how a merge conflict is resolved and who commits it', () => {
+    const text = read('agents/engineer.md');
+    expect(text).toContain('## When main moved');
+    expect(text).toContain('<<<<<<<');
+    expect(text).toContain('write_impl_notes');
+  });
+});

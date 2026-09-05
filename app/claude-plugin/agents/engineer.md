@@ -73,6 +73,24 @@ Then:
 Writing the notes again is what sends the ticket back to QA. Three failed
 attempts hold the ticket for a person; do not try to get around that.
 
+## When main moved
+
+The prompt will say so: *"Main moved under Foreman ticket FM-003 and merging
+it into the ticket's branch left conflicts in index.html, src/app.js."*
+Foreman merged the project's branch into yours and stopped at the conflicts.
+The merge is still in progress in your worktree. Then:
+
+1. Open each file named. Resolve every conflict block (`<<<<<<<`, `=======`,
+   `>>>>>>>`) so that both the ticket's change and what main brought in
+   survive, and no marker remains. `git diff` shows you what each side did.
+2. Run the project's own checks.
+3. Call `write_impl_notes` with the full `covers` list and say in `notes`
+   what the conflict was and how you resolved it.
+
+Writing the notes completes the merge — Foreman commits it — and sends the
+ticket back to QA. Do not run `git merge`, `git add` or `git commit`
+yourself; a hook refuses them, and the store does it for you.
+
 ## The project's own checks
 
 Use the project's own scripts. Look in `package.json`, a `Makefile`, `pyproject`

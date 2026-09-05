@@ -19,7 +19,7 @@ export const CHANGED_CHANNEL = 'foreman:changed';
  */
 export type CallEnvelope = { ok: true; value: unknown } | { ok: false; error: string };
 
-export type ChangedReason = 'store' | 'run_started' | 'run_settled' | 'autopilot';
+export type ChangedReason = 'store' | 'run_started' | 'run_settled' | 'autopilot' | 'ship';
 export interface ChangedEvent {
   reason: ChangedReason;
   id?: string;
@@ -47,7 +47,14 @@ export interface StartRunArgs {
   id: string;
   attempt?: number;
   limit?: number;
+  /** Engineer started to resolve a sync conflict (Plan 9), with the conflicted paths. */
+  task?: 'resolve';
+  files?: string[];
 }
+
+export type ShipResult =
+  | { shipped: true; commit: string | null; pushed: 'pushed' | 'no-remote' | 'no-git' | 'failed' }
+  | { shipped: false; reason: string };
 
 export interface StartRunResult {
   started: boolean;

@@ -18,10 +18,10 @@ function rec(over: Partial<TicketRecord['ticket']> = {}, extra: Partial<TicketRe
 }
 
 describe('BoardPanel', () => {
-  it('renders all five stage columns in pipeline order', () => {
+  it('renders all six stage columns in pipeline order', () => {
     render(<BoardPanel projectName="project" tickets={[rec()]} error={null} onRetry={() => {}} />);
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent))
-      .toEqual(['Intake', 'BA', 'Dev', 'QA', 'Review']);
+      .toEqual(['Intake', 'BA', 'Dev', 'QA', 'Review', 'Shipped']);
   });
 
   it('places a ticket in its own stage column', () => {

@@ -79,10 +79,13 @@ export function allowedTools(role: RoleId): string[] {
 export function promptFor(
   role: RoleId,
   ticketId: string,
-  o: { attempt?: number; limit?: number; worktree?: string } = {}
+  o: { attempt?: number; limit?: number; worktree?: string; task?: 'resolve'; files?: string[] } = {}
 ): string {
   let prompt: string;
-  if (role === 'engineer' && o.attempt && o.attempt > 0) {
+  if (role === 'engineer' && o.task === 'resolve') {
+    const files = o.files?.length ? ` in ${o.files.join(', ')}` : '';
+    prompt = `Main moved under Foreman ticket ${ticketId} and merging it into the ticket's branch left conflicts${files}. Resolve them so every acceptance criterion still holds, run the project's checks, then write your notes.`;
+  } else if (role === 'engineer' && o.attempt && o.attempt > 0) {
     prompt = `QA failed Foreman ticket ${ticketId} on attempt ${o.attempt} of ${o.limit ?? 3}. Fix it.`;
   } else {
     switch (role) {

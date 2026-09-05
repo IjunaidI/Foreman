@@ -6,10 +6,10 @@ import { deriveStage } from './stageDecision';
 import { criterionHash } from './hash';
 import { verdictFromResults, worseOf } from './verdictDecision';
 import { resolveEffort, isEffort } from './effortDecision';
-import { ensureWorktree, commitAll } from './worktree';
+import { ensureWorktree, commitAll, currentBranch, mergeBase } from './worktree';
 import type {
   TicketFile, RequirementsFile, TicketRecord, Criterion, Question, GateRecord,
-  Completeness, Assumption, ImplNotesFile, TestReportFile, CriterionResult, RunRecord,
+  Completeness, Assumption, ImplNotesFile, TestReportFile, CriterionResult, RunRecord, Shipped,
 } from '../../shared/ticketSchema';
 import type { GateVerdict, RoleId } from '../../shared/types';
 
@@ -638,6 +638,9 @@ export async function writeImplNotes(
   }
 
   const commit = await commitRoleWork(ticket, 'engineer');
+  // A merge left in progress by a sync (Plan 9) is completed by that commit;
+  // the conflict record goes with it, and the ticket walks to QA below.
+  delete ticket.sync;
 
   const existing = await readRoleFile<Record<string, unknown>>(dir, IMPL_NOTES);
   const writtenAt = now();
@@ -713,6 +716,14 @@ export async function writeTestReport(
   const verdict = worseOf(input.verdict, verdictFromResults(criteria, results));
 
   const commit = await commitRoleWork(ticket, 'qa');
+  // What this report was checked against (Plan 9): the fork point of the
+  // project's branch and the ticket's. A pending re-check is settled by it.
+  if (typeof ticket.branch === 'string') {
+    const onto = await currentBranch(root);
+    const against = onto ? await mergeBase(root, onto, ticket.branch) : null;
+    if (against) ticket.checked_against = against;
+  }
+  delete ticket.recheck;
   const reportData: Record<string, unknown> = { verdict, results };
   if (input.command?.trim()) reportData.command = input.command.trim();
   if (commit) reportData.commit = commit;
@@ -753,3 +764,76 @@ export async function writeTestReport(
   });
   await writeTicketFile(root, id, ticket, body);
 }
+
+// ---------------------------------------------------------------------------
+// Plan 9: the ship's records. The orchestration is main's (app/main/ship.ts);
+// every write to ticket.md is here, so the file stays the store's.
+// ---------------------------------------------------------------------------
+
+async function updateTicket(
+  root: string, id: string, change: (ticket: TicketFile) => void, opts: { touch?: boolean } = {}
+): Promise<void> {
+  const { data: ticket, body } = parseFrontmatter<TicketFile>(
+    await readFile(path.join(ticketDir(root, id), TICKET), 'utf8')
+  );
+  change(ticket);
+  ticket.stage = deriveStage({
+    design: ticket.gates.design,
+    verdict: ticket.gates.verdict,
+    ...(await implEvidence(ticketDir(root, id))),
+    retry: ticket.retry,
+    shipped: Boolean(ticket.shipped),
+  });
+  await writeTicketFile(root, id, ticket, body, opts);
+}
+
+/** A ship is starting. Bookkeeping: `updated` is left alone. */
+export async function beginShip(root: string, id: string): Promise<void> {
+  await updateTicket(root, id, (t) => { t.ship = { started_at: now() }; }, { touch: false });
+}
+
+/** A ship ended, however it ended. */
+export async function endShip(root: string, id: string): Promise<void> {
+  await updateTicket(root, id, (t) => { delete t.ship; }, { touch: false });
+}
+
+/**
+ * A sync merged the project's branch in and hit conflicts. Engineer is next,
+ * so this touches the ticket: the spin guard must see it as changed.
+ */
+export async function markSyncConflict(root: string, id: string, input: { files: string[]; main: string }): Promise<void> {
+  await updateTicket(root, id, (t) => {
+    t.sync = { files: input.files, main: input.main, at: now() };
+    delete t.recheck;
+  });
+}
+
+/** A sync merged cleanly but the fast re-check could not settle it. QA is next; the ticket is touched for the same reason. */
+export async function markRecheck(root: string, id: string, input: { main: string; reason: string }): Promise<void> {
+  await updateTicket(root, id, (t) => {
+    t.recheck = { main: input.main, reason: input.reason, at: now() };
+    delete t.sync;
+  });
+}
+
+/** A sync merged cleanly and the recorded command still passes. Nothing needs to run; bookkeeping only. */
+export async function markSynced(root: string, id: string, input: { main: string }): Promise<void> {
+  await updateTicket(root, id, (t) => {
+    t.checked_against = input.main;
+    delete t.sync;
+    delete t.recheck;
+  }, { touch: false });
+}
+
+/** The ship is done. The worktree and branch are gone from git, so they go from the ticket too. */
+export async function markShipped(root: string, id: string, shipped: Shipped): Promise<void> {
+  await updateTicket(root, id, (t) => {
+    t.shipped = shipped;
+    delete t.ship;
+    delete t.sync;
+    delete t.recheck;
+    delete t.worktree;
+    delete t.branch;
+  });
+}
+

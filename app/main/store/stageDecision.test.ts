@@ -91,3 +91,13 @@ describe('deriveStage after a ship (Plan 9)', () => {
   });
 });
 
+describe('deriveStage when notes are newer than a passing verdict (Plan 9)', () => {
+  // A merge resolved at Review is Engineer working after QA judged; the old
+  // PASS judged an older tree.
+  it('sends the ticket back to QA', () => {
+    const verdict = { verdict: 'PASS' as const, by: 'qa' as const, at: '2026-09-05T10:00:00.000Z' };
+    expect(deriveStage({ design: gate('PASS'), implemented: true, implementedAt: '2026-09-05T11:00:00.000Z', verdict })).toBe('qa');
+    expect(deriveStage({ design: gate('PASS'), implemented: true, implementedAt: '2026-09-05T09:00:00.000Z', verdict })).toBe('review');
+  });
+});
+

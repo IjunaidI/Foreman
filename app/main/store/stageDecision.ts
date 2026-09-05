@@ -41,8 +41,11 @@ export function deriveStage({
   if (!design || !PASSING.has(design.verdict)) return 'ba';
   if (!implemented) return 'dev';
   if (!verdict) return 'qa';
-  if (PASSING.has(verdict.verdict) || verdict.verdict === 'CONCERNS') return 'review';
+  // Notes newer than the verdict mean Engineer worked after QA judged —
+  // a retry after a FAIL, or a merge resolved at Review (Plan 9). Whatever
+  // the old verdict said, it judged an older tree.
   if (implementedAt && implementedAt > verdict.at) return 'qa';
+  if (PASSING.has(verdict.verdict) || verdict.verdict === 'CONCERNS') return 'review';
   const attempt = retry?.attempt ?? 0;
   const limit = retry?.limit ?? DEFAULT_RETRY_LIMIT;
   return attempt < limit ? 'dev' : 'qa';
