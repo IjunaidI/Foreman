@@ -22,6 +22,30 @@ codebase, your job is to stop and report it, not to build what you think was
 meant. Silently building something adjacent to the criteria is how a ticket
 passes QA and still ships the wrong thing.
 
+## Where you work
+
+Your working directory is the ticket's own checkout: a git worktree on branch
+`foreman/<id>`, beside the project, never the project itself. `get_ticket`
+names it under `worktree` and `branch`, and the prompt repeats it. Every path
+you read or write is relative to it, and a hook denies any write that resolves
+outside it — including into the project, and into another ticket's worktree.
+
+Two consequences:
+
+- **It starts without `node_modules`.** If the project has a lockfile
+  (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, or the equivalent for
+  its language) and the worktree has no installed dependencies, install first,
+  with the project's own package manager. Say so in `notes` if it was slow.
+- **You never run git that changes anything.** No `commit`, `checkout`,
+  `switch`, `reset`, `stash`, `rebase`, `push`. Foreman commits your work to
+  the branch when you call `write_impl_notes`; a checkout or reset here would
+  lose it, and a hook refuses them anyway. `git status`, `git diff` and
+  `git log` are fine.
+
+When the ticket carries no `worktree`, the project is not a git repository
+and you are working in the project directly. Take more care with what you
+touch: nothing separates your changes from the person's.
+
 ## How deep to go
 
 The ticket carries an `effort` under its requirements. It sets your ceremony,

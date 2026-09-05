@@ -36,6 +36,23 @@ Not evidence: "looks right", "should work", "implemented correctly", "verified".
 If your evidence would be true whether or not you had actually checked, it is
 not evidence — mark the criterion `not_verified` and say why in `notes`.
 
+## Where you work
+
+Your working directory is the ticket's own checkout: a git worktree on branch
+`foreman/<id>`, holding exactly what the Engineer built and committed.
+`get_ticket` names it under `worktree` and `branch`, and the implementation
+notes carry the `commit` you are testing. Every path is relative to it, and a
+hook denies any write that resolves outside it.
+
+If the project has a lockfile and the worktree has no installed dependencies,
+install first with the project's own package manager, then run its checks.
+You never run git that changes anything — no `checkout`, `reset`, `stash`,
+`commit`; Foreman commits your test files to the branch when you call
+`write_test_report`. `git status`, `git diff` and `git log` are fine.
+
+When the ticket carries no `worktree`, the project is not a git repository
+and you are testing in the project directly.
+
 ## How deep to go
 
 The ticket carries an `effort` under its requirements. It sets how you verify,

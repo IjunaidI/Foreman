@@ -222,3 +222,14 @@ describe('the guard on the worktree (Plan 8b)', () => {
     expect(guard()).toContain('mentions_store');
   });
 });
+
+describe.each(['engineer', 'qa'] as const)('the %s rubric and the worktree (Plan 8b)', (agent) => {
+  it('tells the role where it works and that the store commits for it', () => {
+    const text = read(`agents/${agent}.md`);
+    expect(text).toContain('## Where you work');
+    expect(text).toContain('`worktree`');
+    expect(text).toMatch(/never run git/);
+    expect(text).toContain('lockfile');
+  });
+});
+
