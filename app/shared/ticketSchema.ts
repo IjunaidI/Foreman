@@ -203,6 +203,28 @@ export interface TestReportFile {
   [key: string]: unknown;
 }
 
+/** Who speaks in a ticket's chat (Plan 12, spec A18). Nobody else does. */
+export type ChatAuthor = 'person' | 'ba';
+
+/** One entry in chat.md. */
+export interface ChatMessage {
+  id: string;
+  from: ChatAuthor;
+  at: string;
+  text: string;
+  /** A BA message that is a question: the id in requirements.md, where its open or answered state lives. */
+  question_id?: string;
+  /** A person's message that closed questions: their ids. */
+  answers?: string[];
+  [key: string]: unknown;
+}
+
+/** Frontmatter of chat.md: the conversation with BA, the request first. */
+export interface ChatFile {
+  messages: ChatMessage[];
+  [key: string]: unknown;
+}
+
 /** What the board renders for one ticket: the spine plus whatever role files parsed. */
 export interface TicketRecord {
   ticket: TicketFile;
@@ -210,6 +232,8 @@ export interface TicketRecord {
   requirements: RequirementsFile | null;
   implNotes: ImplNotesFile | null;
   testReport: TestReportFile | null;
+  /** The conversation (Plan 12). Absent in fixtures written before it; `readTicket` always sets it. */
+  chat?: ChatFile | null;
   /** Set when a file exists but could not be parsed. The board shows this instead of the ticket. */
   malformed?: { file: string; reason: string };
 }

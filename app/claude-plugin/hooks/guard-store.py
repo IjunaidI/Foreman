@@ -54,10 +54,10 @@ WRITE_TOOLS = ('Edit', 'Write', 'NotebookEdit')
 
 # 1. The human-only decisions. Matched by suffix because the CLI wraps tool
 # names in an MCP server prefix (mcp__foreman__<tool>).
-WITHHELD = ('answer_question', 'set_design_gate', 'recall_ticket', 'advance_stage', 'prepare_run', 'finish_run')
+WITHHELD = ('answer_question', 'set_design_gate', 'recall_ticket', 'send_message', 'advance_stage', 'prepare_run', 'finish_run')
 if tool.endswith(WITHHELD):
     deny("This is a human decision, not an agent's. Answering a question, setting the design gate, "
-         "recalling a ticket, and advancing a stage are reserved for the person running Foreman. "
+         "recalling a ticket, writing on the chat, and advancing a stage are reserved for the person running Foreman. "
          "Marking a run as started or finished is the board's bookkeeping, not an agent's.")
 
 # 2. The store directory. By path for the file tools; by mention for Bash,

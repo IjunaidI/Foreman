@@ -35,7 +35,7 @@ describe('the tool table', () => {
 
   it('names the tools the roles plan must deny to agents', () => {
     expect([...WITHHELD_FROM_AGENTS].sort()).toEqual(
-      ['advance_stage', 'answer_question', 'finish_run', 'prepare_run', 'recall_ticket', 'set_design_gate']
+      ['advance_stage', 'answer_question', 'finish_run', 'prepare_run', 'recall_ticket', 'send_message', 'set_design_gate']
     );
   });
 
@@ -102,11 +102,20 @@ describe('the registered tool set', () => {
     expect(names).toContain('write_test_report');
   });
 
-  it('withholds the four human decisions and the two run bookkeeping tools', () => {
+  it('withholds the five human decisions and the two run bookkeeping tools', () => {
     expect([...WITHHELD_FROM_AGENTS]).toEqual([
-      'answer_question', 'set_design_gate', 'recall_ticket', 'advance_stage',
+      'answer_question', 'set_design_gate', 'recall_ticket', 'send_message', 'advance_stage',
       'prepare_run', 'finish_run',
     ]);
+  });
+
+  it('declares reply on write_requirements and send_message as the person\'s verb (Plan 12)', () => {
+    const req = TOOL_DESCRIPTORS.find((t) => t.name === 'write_requirements')!;
+    const props = (req.inputSchema as { properties: Record<string, unknown> }).properties;
+    expect(props.reply).toBeDefined();
+    const send = TOOL_DESCRIPTORS.find((t) => t.name === 'send_message')!;
+    expect(send.inputSchema.required).toEqual(['id', 'text']);
+    expect(MUTATING.has('send_message')).toBe(true);
   });
 
   it('declares effort on write_requirements, with the three values in its description', () => {

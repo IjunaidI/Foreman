@@ -10,6 +10,7 @@ import { ensureWorktree, commitAll, currentBranch, mergeBase } from './worktree'
 import type {
   TicketFile, RequirementsFile, TicketRecord, Criterion, Question, GateRecord,
   Completeness, Assumption, ImplNotesFile, TestReportFile, CriterionResult, RunRecord, Shipped,
+  ChatFile, ChatMessage,
 } from '../../shared/ticketSchema';
 import type { GateVerdict, RoleId } from '../../shared/types';
 
@@ -18,6 +19,7 @@ const TICKET = 'ticket.md';
 const REQUIREMENTS = 'requirements.md';
 const IMPL_NOTES = 'impl-notes.md';
 const TEST_REPORT = 'test-report.md';
+const CHAT = 'chat.md';
 
 const ticketDir = (root: string, id: string) => path.join(root, DIR, id);
 const now = () => new Date().toISOString();
@@ -248,7 +250,126 @@ export async function readTicket(root: string, id: string): Promise<TicketRecord
     };
   }
 
-  return { ticket, summary, requirements, implNotes, testReport };
+  const chat = await readChat(root, id);
+  if (chat === 'unparseable') {
+    return {
+      ticket, summary, requirements, implNotes, testReport, chat: null,
+      malformed: { file: path.join(DIR, id, CHAT), reason: 'Could not be read.' },
+    };
+  }
+
+  return { ticket, summary, requirements, implNotes, testReport, chat };
+}
+
+// ---------------------------------------------------------------------------
+// Plan 12: the chat. One file per ticket, frontmatter only; the request is
+// its first message, BA's questions and replies land in it through BA's own
+// tools, and the person's messages through `sendMessage`. Main writes all of
+// it (constraint 9).
+// ---------------------------------------------------------------------------
+
+/** The conversation, or `null` when the ticket has none yet. */
+export async function readChat(root: string, id: string): Promise<ChatFile | null | 'unparseable'> {
+  const raw = await readRoleFile<Record<string, unknown>>(ticketDir(root, id), CHAT);
+  if (raw === null || raw === 'unparseable') return raw;
+  const messages = Array.isArray(raw.messages)
+    ? (raw.messages as unknown[]).filter((m): m is ChatMessage =>
+        typeof m === 'object' && m !== null && typeof (m as ChatMessage).text === 'string')
+    : [];
+  return { ...raw, messages };
+}
+
+/** Append one entry, numbered `M-n` from what is on disk. Returns its id. */
+async function appendMessage(
+  root: string,
+  id: string,
+  entry: { from: ChatMessage['from']; text: string; question_id?: string; answers?: string[] }
+): Promise<string> {
+  const text = entry.text.trim();
+  if (!text) throw new Error('A message needs text.');
+  const existing = await readChat(root, id);
+  const chat: ChatFile = existing && existing !== 'unparseable' ? existing : { messages: [] };
+  const message: ChatMessage = { id: nextId(chat.messages, 'M'), from: entry.from, at: now(), text };
+  if (entry.question_id) message.question_id = entry.question_id;
+  if (entry.answers?.length) message.answers = entry.answers;
+  chat.messages = [...chat.messages, message];
+  await writeAtomic(path.join(ticketDir(root, id), CHAT), serializeFrontmatter(chat, ''));
+  return message.id;
+}
+
+export interface SentMessage {
+  id: string;
+  /** Questions the message closed. */
+  answered: string[];
+  /** Whether the ticket was past the design gate and came back to BA. */
+  recalled: boolean;
+}
+
+/**
+ * A person's message (Plan 12, spec A18). What it does is decided here from
+ * the ticket's state, never by the person choosing a verb: it answers every
+ * open question, reopens the requirements so BA must assert completeness
+ * again (a message never advances a ticket), and past the design gate it is
+ * a recall with the message as the reason. At Review or Shipped the chat
+ * offers a new ticket instead, so this refuses there. Main interrupts a BA
+ * in flight *before* calling this, so BA never finishes on a chat it did
+ * not read.
+ */
+export async function sendMessage(root: string, id: string, text: string): Promise<SentMessage> {
+  const body = text.trim();
+  if (!body) throw new Error('A message needs text.');
+  const dir = ticketDir(root, id);
+  const { data: ticket } = parseFrontmatter<TicketFile>(await readFile(path.join(dir, TICKET), 'utf8'));
+  if (ticket.shipped) throw new Error('This ticket has shipped. Ask for more as a new request.');
+  if (ticket.stage === 'review') {
+    throw new Error('This ticket is ready. Ask for more as a new request, or send it back to BA if it is wrong.');
+  }
+
+  // The questions first, so the message can name what it closed.
+  const answered: string[] = [];
+  const reqPath = path.join(dir, REQUIREMENTS);
+  let requirements: { data: RequirementsFile; body: string } | null = null;
+  if (await exists(reqPath)) {
+    try {
+      requirements = parseFrontmatter<RequirementsFile>(await readFile(reqPath, 'utf8'));
+    } catch {
+      requirements = null;
+    }
+  }
+  if (requirements) {
+    const stamp = now();
+    for (const q of requirements.data.questions ?? []) {
+      if (q.answer === null || q.answer === undefined) {
+        q.answer = body;
+        q.answered_at = stamp;
+        answered.push(q.id);
+      }
+    }
+    // Every message is intake: BA re-asserts completeness after it, so no
+    // reconcile can advance the ticket on the person's words alone. A
+    // blocked ticket is unblocked the same way — the person just said more
+    // about what it is for.
+    requirements.data.completeness = 'partial';
+    delete requirements.data.reason;
+  }
+
+  const messageId = await appendMessage(root, id, { from: 'person', text: body, answers: answered });
+  if (requirements) await writeAtomic(reqPath, serializeFrontmatter(requirements.data, requirements.body));
+
+  const design = ticket.gates.design;
+  const recalled = Boolean(design && (design.verdict === 'PASS' || design.verdict === 'WAIVED'));
+  if (recalled) {
+    await recallTicket(root, id, body);
+  } else {
+    // Touch the ticket: the person acted, so the spin guard must not read the
+    // last BA run as stalled. Stage is left alone; an intake ticket stays at
+    // Intake until BA writes.
+    const { data: fresh, body: ticketBody } = parseFrontmatter<TicketFile>(
+      await readFile(path.join(dir, TICKET), 'utf8')
+    );
+    await writeTicketFile(root, id, fresh, ticketBody);
+  }
+  return { id: messageId, answered, recalled };
 }
 
 export async function listTickets(root: string): Promise<TicketRecord[]> {
@@ -285,6 +406,9 @@ export async function createTicket(
     path.join(ticketDir(root, id), TICKET),
     serializeFrontmatter(ticket, `\n${input.summary}\n`)
   );
+  // The request is the first message (Plan 12): the intake box already is
+  // the start of the conversation.
+  if (input.summary.trim()) await appendMessage(root, id, { from: 'person', text: input.summary });
   return id;
 }
 
@@ -335,6 +459,8 @@ export async function writeRequirements(
     context?: string;
     /** Whatever BA declared. `unknown` on purpose: the store decides what is recorded. */
     effort?: unknown;
+    /** A sentence or two to the person, recorded in the chat as BA's (Plan 12). */
+    reply?: string;
   }
 ): Promise<void> {
   const file = path.join(ticketDir(root, id), REQUIREMENTS);
@@ -401,6 +527,7 @@ export async function writeRequirements(
 
   await writeAtomic(file, serializeFrontmatter(data, nextBody));
   await reconcile(root, id);
+  if (input.reply?.trim()) await appendMessage(root, id, { from: 'ba', text: input.reply });
 }
 
 export async function answerQuestion(
@@ -597,6 +724,8 @@ export async function askQuestion(
 
   await writeAtomic(file, serializeFrontmatter(data, body));
   await reconcile(root, id);
+  // The question is a chat entry too (Plan 12): one record, read two ways.
+  await appendMessage(root, id, { from: askedBy === 'ba' ? 'ba' : 'person', text, question_id: questionId });
   return questionId;
 }
 

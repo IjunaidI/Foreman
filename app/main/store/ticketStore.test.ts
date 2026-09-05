@@ -9,6 +9,7 @@ import {
   answerQuestion, setDesignGate, recallTicket, askQuestion,
   writeImplNotes, writeTestReport, prepareRun, finishRun,
   beginShip, endShip, markSyncConflict, markRecheck, markSynced, markShipped,
+  sendMessage, readChat,
 } from './ticketStore';
 import { criterionHash } from './hash';
 import type { Assumption, Criterion } from '../../shared/ticketSchema';
@@ -1071,3 +1072,153 @@ describe('the ship\'s records (Plan 9)', () => {
   });
 });
 
+
+describe('the chat (Plan 12)', () => {
+  const crit = [{ id: 'AC-1', text: 'exports a file', status: 'not_verified' as const }];
+
+  it('starts with the request as M-1 from the person', async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer with the year.' });
+    const rec = await readTicket(root, id);
+    expect(rec.chat?.messages).toEqual([
+      expect.objectContaining({ id: 'M-1', from: 'person', text: 'Add a footer with the year.' }),
+    ]);
+  });
+
+  it('has no chat when the request was empty, and readTicket says null', async () => {
+    const id = await createTicket(root, { title: 'Bare', summary: '' });
+    expect((await readTicket(root, id)).chat).toBeNull();
+    expect(await readChat(root, id)).toBeNull();
+  });
+
+  it("records BA's question as a ba message carrying the question id", async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
+    const qid = await askQuestion(root, id, 'Build year or today?');
+    const chat = (await readTicket(root, id)).chat!;
+    expect(chat.messages[1]).toEqual(expect.objectContaining({ id: 'M-2', from: 'ba', question_id: qid, text: 'Build year or today?' }));
+  });
+
+  it("records BA's reply on write_requirements, and nothing when there is none", async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: crit });
+    expect((await readTicket(root, id)).chat!.messages).toHaveLength(1);
+    await writeRequirements(root, id, { completeness: 'complete', criteria: crit, reply: 'Done. The year is computed at render.' });
+    const chat = (await readTicket(root, id)).chat!;
+    expect(chat.messages[1]).toEqual(expect.objectContaining({ id: 'M-2', from: 'ba', text: 'Done. The year is computed at render.' }));
+    expect(chat.messages[1].question_id).toBeUndefined();
+  });
+
+  it('a message answers every open question, names them, and reopens the requirements', async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
+    await askQuestion(root, id, 'Which year?');
+    await askQuestion(root, id, 'Which colour?');
+    const sent = await sendMessage(root, id, "Today's, and grey.");
+    expect(sent.answered).toEqual(['Q-1', 'Q-2']);
+    expect(sent.recalled).toBe(false);
+    const rec = await readTicket(root, id);
+    for (const q of rec.requirements!.questions) {
+      expect(q.answer).toBe("Today's, and grey.");
+      expect(q.answered_at).toBeTruthy();
+    }
+    expect(rec.requirements!.completeness).toBe('partial');
+    const last = rec.chat!.messages[rec.chat!.messages.length - 1];
+    expect(last).toEqual(expect.objectContaining({ id: sent.id, from: 'person', answers: ['Q-1', 'Q-2'] }));
+    expect(rec.ticket.stage).toBe('ba');
+    expect(rec.ticket.gates.design).toBeUndefined();
+  });
+
+  it('never advances a ticket: a complete file with an open question stays at BA after the answer', async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
+    await writeRequirements(root, id, { completeness: 'complete', criteria: crit, questions: [{ text: 'Which year?' } as never] });
+    expect((await readTicket(root, id)).ticket.stage).toBe('ba');
+    await sendMessage(root, id, "Today's.");
+    const rec = await readTicket(root, id);
+    expect(rec.ticket.gates.design).toBeUndefined();
+    expect(rec.ticket.stage).toBe('ba');
+    expect(rec.requirements!.completeness).toBe('partial');
+  });
+
+  it('unblocks a blocked ticket', async () => {
+    const id = await createTicket(root, { title: '?', summary: 'Do the thing.' });
+    await writeRequirements(root, id, { completeness: 'blocked', criteria: [], reason: 'No idea what the thing is.' });
+    await sendMessage(root, id, 'The thing is the footer.');
+    const rec = await readTicket(root, id);
+    expect(rec.requirements!.completeness).toBe('partial');
+    expect(rec.requirements!.reason).toBeUndefined();
+  });
+
+  it('touches the ticket so the last BA run no longer reads as stalled', async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
+    await prepareRun(root, id, 'ba');
+    await finishRun(root, id, 'sess');
+    const before = (await readTicket(root, id)).ticket;
+    expect(before.updated <= before.runs![0].ended_at!).toBe(true);
+    await new Promise((r) => setTimeout(r, 5));
+    await sendMessage(root, id, 'Also add the month.');
+    const after = (await readTicket(root, id)).ticket;
+    expect(after.updated > after.runs![0].ended_at!).toBe(true);
+  });
+
+  it('appends and touches when there is no requirements.md yet, leaving the stage at Intake', async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
+    const sent = await sendMessage(root, id, 'With the month too.');
+    const rec = await readTicket(root, id);
+    expect(sent).toEqual({ id: 'M-2', answered: [], recalled: false });
+    expect(rec.ticket.stage).toBe('intake');
+    expect(rec.requirements).toBeNull();
+  });
+
+  it('recalls a ticket at Dev with the message as the reason', async () => {
+    await seed({ completeness: 'complete', criteria: crit });
+    expect((await readTicket(root, 'FM-001')).ticket.stage).toBe('dev');
+    const sent = await sendMessage(root, 'FM-001', 'Make it a PDF instead.');
+    expect(sent.recalled).toBe(true);
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.stage).toBe('ba');
+    expect(rec.ticket.recall_reason).toBe('Make it a PDF instead.');
+    expect(rec.ticket.gates.design).toBeUndefined();
+    expect(rec.requirements!.completeness).toBe('partial');
+  });
+
+  it('recalls a ticket at QA, clearing the verdict and the retry count', async () => {
+    await seed({ completeness: 'complete', criteria: crit });
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'] });
+    await writeTestReport(root, 'FM-001', { verdict: 'FAIL', results: [{ id: 'AC-1', status: 'failed', evidence: 'no file' }] });
+    const sent = await sendMessage(root, 'FM-001', 'Actually, export as PDF.');
+    expect(sent.recalled).toBe(true);
+    const rec = await readTicket(root, 'FM-001');
+    expect(rec.ticket.stage).toBe('ba');
+    expect(rec.ticket.gates.verdict).toBeUndefined();
+    expect(rec.ticket.retry.attempt).toBe(0);
+  });
+
+  it('refuses at Review and at Shipped, naming the new-request path', async () => {
+    await seed({ completeness: 'complete', criteria: crit });
+    await writeImplNotes(root, 'FM-001', { covers: ['AC-1'] });
+    await writeTestReport(root, 'FM-001', { verdict: 'PASS', results: [{ id: 'AC-1', status: 'verified', evidence: 'ran it' }] });
+    expect((await readTicket(root, 'FM-001')).ticket.stage).toBe('review');
+    await expect(sendMessage(root, 'FM-001', 'More please.')).rejects.toThrow(/new request/);
+    await markShipped(root, 'FM-001', { at: '2026-09-05T00:00:00.000Z', commit: null, onto: null, pushed: 'no-git' });
+    await expect(sendMessage(root, 'FM-001', 'More please.')).rejects.toThrow(/shipped/i);
+    expect((await readTicket(root, 'FM-001')).chat!.messages).toHaveLength(1);
+  });
+
+  it('refuses a blank message', async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
+    await expect(sendMessage(root, id, '   ')).rejects.toThrow(/text/i);
+  });
+
+  it('numbers messages from what is on disk across every writer', async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
+    await askQuestion(root, id, 'Which year?');
+    await sendMessage(root, id, "Today's.");
+    await writeRequirements(root, id, { completeness: 'complete', criteria: crit, reply: 'Done.' });
+    expect((await readTicket(root, id)).chat!.messages.map((m) => m.id)).toEqual(['M-1', 'M-2', 'M-3', 'M-4']);
+  });
+
+  it('shows an unreadable chat.md as malformed rather than dropping the ticket', async () => {
+    const id = await createTicket(root, { title: 'Footer', summary: 'Add a footer.' });
+    await writeFile(path.join(root, '.foreman', id, 'chat.md'), '---\nmessages: [\n---\n');
+    const rec = await readTicket(root, id);
+    expect(rec.malformed?.file).toContain('chat.md');
+  });
+});

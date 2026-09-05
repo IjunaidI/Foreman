@@ -14,7 +14,7 @@ import type { RunLog } from '../shared/ipc';
 import {
   listTickets, readTicket, createTicket, writeRequirements,
   answerQuestion, setDesignGate, recallTicket, askQuestion,
-  writeImplNotes, writeTestReport, prepareRun, finishRun,
+  writeImplNotes, writeTestReport, prepareRun, finishRun, sendMessage,
 } from './store/ticketStore';
 import type {
   Criterion, Question, Assumption, CriterionResult,
@@ -39,13 +39,14 @@ export const TOOL_DESCRIPTORS = [
   { name: 'list_tickets', description: 'List every Foreman ticket with its gate state.', inputSchema: obj({}) },
   { name: 'get_ticket', description: 'Read one ticket: summary, criteria, questions, gates.', inputSchema: obj({ id: str('Ticket id, e.g. FM-003') }, ['id']) },
   { name: 'create_ticket', description: 'Create a ticket at Intake.', inputSchema: obj({ title: str('Short title'), summary: str('What is being asked for') }, ['title']) },
-  { name: 'write_requirements', description: 'Write acceptance criteria, assumptions, open questions, and whether the requirements are complete.', inputSchema: obj({ id: str('Ticket id'), completeness: str('complete | partial | blocked'), criteria: { type: 'array', description: 'Acceptance criteria', items: obj({ id: str('AC-1, AC-2, … — omit and one is assigned'), text: str('The criterion, as one testable consequence'), status: str('not_verified unless QA has run') }, ['text']) }, assumptions: { type: 'array', description: 'Decisions inferred without confirmation', items: obj({ id: str('A-1, A-2, … — omit and one is assigned'), text: str('The decision taken'), basis: str('The evidence it rests on') }, ['text', 'basis']) }, questions: { type: 'array', description: 'Open questions', items: obj({ id: str('Q-1, Q-2, … — omit and one is assigned'), text: str('The question') }, ['text']) }, reason: str('Required when completeness is blocked'), context: str('Background prose'), effort: str('small | standard | full — how much process this ticket needs. Decide it first. The store raises it if your criteria or assumptions exceed its cap, or if a small ticket carries an open question; it never lowers it.') }, ['id', 'completeness', 'criteria']) },
+  { name: 'write_requirements', description: 'Write acceptance criteria, assumptions, open questions, and whether the requirements are complete.', inputSchema: obj({ id: str('Ticket id'), completeness: str('complete | partial | blocked'), criteria: { type: 'array', description: 'Acceptance criteria', items: obj({ id: str('AC-1, AC-2, … — omit and one is assigned'), text: str('The criterion, as one testable consequence'), status: str('not_verified unless QA has run') }, ['text']) }, assumptions: { type: 'array', description: 'Decisions inferred without confirmation', items: obj({ id: str('A-1, A-2, … — omit and one is assigned'), text: str('The decision taken'), basis: str('The evidence it rests on') }, ['text', 'basis']) }, questions: { type: 'array', description: 'Open questions', items: obj({ id: str('Q-1, Q-2, … — omit and one is assigned'), text: str('The question') }, ['text']) }, reason: str('Required when completeness is blocked'), context: str('Background prose'), reply: str('A sentence or two to the person, in the ticket\'s chat: what changed and what you decided. Give one on every run after the first.'), effort: str('small | standard | full — how much process this ticket needs. Decide it first. The store raises it if your criteria or assumptions exceed its cap, or if a small ticket carries an open question; it never lowers it.') }, ['id', 'completeness', 'criteria']) },
   { name: 'ask_question', description: 'Raise an open question on a ticket. Use only for a decision the repository cannot answer.', inputSchema: obj({ id: str('Ticket id'), text: str('The question') }, ['id', 'text']) },
   { name: 'write_impl_notes', description: 'Record what was built and which acceptance criteria it covers.', inputSchema: obj({ id: str('Ticket id'), covers: { type: 'array', description: 'Criterion ids this change set satisfies, e.g. ["AC-1","AC-2"]', items: str('A criterion id') }, branch: str('Branch the work sits on'), notes: str('What was built, in prose') }, ['id', 'covers']) },
   { name: 'write_test_report', description: 'Record per-criterion test results and the verdict gate that follows from them.', inputSchema: obj({ id: str('Ticket id'), verdict: str('PASS | CONCERNS | FAIL | NOT_VERIFIED'), results: { type: 'array', description: 'One entry per criterion', items: obj({ id: str('The criterion id this result is for, e.g. AC-1'), status: str('verified | failed | not_verified'), evidence: str('What was checked — a test name, a command, an observation') }, ['id', 'status', 'evidence']) }, command: str('The command a person can re-run'), notes: str('What was covered, in prose') }, ['id', 'verdict', 'results']) },
   { name: 'answer_question', description: 'Answer one open question on a ticket.', inputSchema: obj({ id: str('Ticket id'), question_id: str('Question id, e.g. Q-1'), answer: str('The answer') }, ['id', 'question_id', 'answer']) },
   { name: 'set_design_gate', description: 'Record a human decision on the design gate.', inputSchema: obj({ id: str('Ticket id'), verdict: str('PASS | CONCERNS | FAIL | WAIVED'), reason: str('Required for WAIVED') }, ['id', 'verdict']) },
   { name: 'recall_ticket', description: 'Send a ticket back to BA with a reason.', inputSchema: obj({ id: str('Ticket id'), reason: str('Why it is coming back') }, ['id', 'reason']) },
+  { name: 'send_message', description: 'The person writes on a ticket\'s chat. Answers what BA asked, reopens the requirements, or recalls a built ticket, decided by the store from the ticket\'s state.', inputSchema: obj({ id: str('Ticket id'), text: str('The message') }, ['id', 'text']) },
   { name: 'advance_stage', description: 'Recompute a ticket stage from its gate state.', inputSchema: obj({ id: str('Ticket id') }, ['id']) },
   { name: 'prepare_run', description: 'Record that a role is starting on a ticket and return where it works: the project for BA, the ticket\'s worktree for Engineer and QA when the project is a git repository. Bookkeeping for the board, not for agents.', inputSchema: obj({ id: str('Ticket id'), role: str('ba | engineer | qa') }, ['id', 'role']) },
   { name: 'finish_run', description: 'Record that the run in flight on a ticket has ended.', inputSchema: obj({ id: str('Ticket id'), session_id: str('The session that ran it') }, ['id']) },
@@ -62,6 +63,7 @@ export const WITHHELD_FROM_AGENTS = [
   'answer_question',
   'set_design_gate',
   'recall_ticket',
+  'send_message',
   'advance_stage',
   'prepare_run',
   'finish_run',
@@ -99,6 +101,7 @@ export function createTools(workspacePath: string, deps: Partial<ToolDeps> = {})
       reason?: string;
       context?: string;
       effort?: unknown;
+      reply?: string;
     }) => {
       if (!p?.id) throw new Error('id is required');
       // `needs_input` is the pre-2026-09-01 spelling of `partial`; accepted so
@@ -118,6 +121,7 @@ export function createTools(workspacePath: string, deps: Partial<ToolDeps> = {})
         reason: p.reason,
         context: p.context,
         effort: p.effort,
+        reply: p.reply,
       });
       return { ok: true };
     },
@@ -178,6 +182,12 @@ export function createTools(workspacePath: string, deps: Partial<ToolDeps> = {})
       if (!p?.id) throw new Error('id is required');
       await recallTicket(workspacePath, p.id, p.reason ?? '');
       return { ok: true };
+    },
+
+    send_message: async (p: { id?: string; text?: string }) => {
+      if (!p?.id) throw new Error('id is required');
+      if (!p.text?.trim()) throw new Error('text is required');
+      return await sendMessage(workspacePath, p.id, p.text);
     },
 
     advance_stage: async (p: { id?: string }) => {
