@@ -211,7 +211,7 @@ chat. The full table is in `docs/plans/2026-09-05-foreman-chat.md`; the shape:
 | More at Shipped | Created FM-002 from the message, titled from its first sentence, BA on it. |
 | BA's voice | After the server fix, BA's reply landed as a `ba` message on its first write. |
 | Found and fixed | The MCP shape dropped `reply` (four runs looked like BA ignoring three instructions); questions inside `write_requirements` bypassed the chat; the guard missed `git -c k="a b" commit`; the modal was 200 px on an empty board; the modal went stale after a send. |
-| Not reached | The interrupt of a BA mid-run: every message landed between runs. Unit-tested; try once live. |
+| Interrupt | A message 22 s into BA's run: cut in 3 ms, closed as `interrupted`, BA restarted 300 ms later with the chat. |
 
 What Plan 12 added that later plans rely on: `chat.md` and `TicketRecord.chat`;
 `send_message` (withheld; main interrupts BA, then writes); `write_requirements.reply`
