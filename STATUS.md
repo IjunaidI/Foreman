@@ -1,6 +1,6 @@
 # Foreman — Status
 
-**Updated:** 2026-09-04
+**Updated:** 2026-09-04 (roadmap for chat, memory, worktrees added the same day)
 **Branch:** `main`, S3 merged (`f62eade`); the deletions in step 2 below are
 the one S3 item left. **Nothing has ever been pushed**; `git push` is blocked by the
 auto-mode classifier in every agent session so far, so push from a terminal.
@@ -133,7 +133,7 @@ Plans 5 and 6 were folded into 8 and 9.
 
 Source layout is in `CLAUDE.md`.
 
-## Next: Plan 8b, then 9, then 10
+## Next: Plan 8b, then 9, then 10, then the features no plan owns yet
 
 Why the Rev 3 redirect, in one paragraph: a real "update readme" ticket once
 produced 26 criteria and 12 assumptions, nothing moved between stages without
@@ -144,9 +144,13 @@ the first four.
 
 - **Plan 8b — Worktrees.** Branch and worktree per ticket beside the project,
   the store commits on every role write, the guard confines Engineer and QA to
-  the worktree path. Removes the one-ticket-at-a-time rule 8a needed. The
-  runner already takes `cwd`, so the host workarounds in the draft plan go.
-  Read `GitWorktreeService.ts` in `~/Documents/GitHub/nimbalyst-latest` as
+  the worktree path. Removes the one-ticket-at-a-time rule 8a needed. **The
+  draft plan needs a rewrite pass before execution**: it was written for the
+  host, so it names `extension/` paths, carries a superpowers header, and
+  works around a session having no working directory. The runner now takes
+  the worktree as `cwd`, so its session section shrinks to that and its guard
+  section to defense in depth; the store and board sections survive. Read
+  `GitWorktreeService.ts` in `~/Documents/GitHub/nimbalyst-latest` as
   reference before writing the store side.
 - **Plan 9 — Ship.** Sync against main, conflict resolution by Engineer, fast
   re-check by recorded command with full QA as fallback, squash merge, push,
@@ -155,6 +159,33 @@ the first four.
 - **Plan 10 — The face.** Requests · Planning · Building · Checking · Ready,
   the ticket restructured so what is happening and what needs you come first,
   live state on cards, single-box intake, a visual pass with directions to pick.
+
+### Wanted, and owned by no plan (raised 2026-09-04)
+
+The person listed three features they expect. None has a design, an
+amendment, or a plan; each needs one before it is built (A11: a new human
+surface needs a written reason).
+
+- **Chat inside a ticket.** Nothing owns it. The nearest surfaces today are
+  the intake box, the answer-a-question flow, and the activity feed, all
+  one-way. The open decision is what the chat *is*: a conversation with BA
+  that revises requirements, a way to steer Engineer mid-run, or both. Those
+  are different features with different gate implications. Proposed as
+  amendment **A18** and Plan 12.
+- **Memory.** Spec §6 and A3 planned to reuse the host's memory engine; A16
+  superseded that and nothing replaced it. Today "memory" is the typed
+  handoff files in `.foreman/`, read by each role through the store tools;
+  nothing carries context across tickets or projects. Needs its own design:
+  what is remembered, where it lives, how a role retrieves it. Proposed as
+  amendment **A17** and Plan 11.
+- **Remote or mobile board.** Recorded in A16 as a later, small, read-only
+  feature over `.foreman/`. No plan.
+
+**Recommended order:** the two terminal items (deletions, push) → 8b rewritten
+for the app → 9, because nothing a person builds leaves its worktree until a
+ticket can ship → A17 and A18 written as amendments → chat (Plan 12) before
+the face (Plan 10), since Plan 10 restyles the ticket and should know chat is
+part of it → memory (Plan 11) wherever the audience needs it first.
 
 **What you get for free, and must not re-litigate:**
 
@@ -427,3 +458,6 @@ rebuild line in Bash output proves nothing about the Claude Code hooks.
 - **`~/foreman-demo`** has FM-001 at Review (`attempt: 1`) from the S2 FAIL
   loop. `cd ~/foreman-demo && git checkout . && rm -rf .foreman` resets it.
 - `dist/` holds an unsigned DMG that predates the orphan-touch fix.
+- **A dev instance was launched on 2026-09-04** (`npm run dev` on
+  `~/foreman-demo`, CDP on 9222) after the S3 merge and left running. Kill it
+  and wait for the process to vanish before launching another.
