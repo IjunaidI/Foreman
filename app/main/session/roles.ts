@@ -71,7 +71,7 @@ export function allowedTools(role: RoleId): string[] {
 /**
  * The sentence that starts a role. The role is the session, so there is no
  * subagent to summon; the re-run form names the QA failure so Engineer reads
- * the report first. When the store gave the role a worktree (Plan 8b) the
+ * the report first, and the reply form (Plan 12) tells BA the chat is why. When the store gave the role a worktree (Plan 8b) the
  * prompt says so — the session's cwd already is the worktree and the guard
  * enforces it; the sentence is the first of three ways the role learns where
  * it works, not the only one.
@@ -79,10 +79,12 @@ export function allowedTools(role: RoleId): string[] {
 export function promptFor(
   role: RoleId,
   ticketId: string,
-  o: { attempt?: number; limit?: number; worktree?: string; task?: 'resolve'; files?: string[] } = {}
+  o: { attempt?: number; limit?: number; worktree?: string; task?: 'resolve' | 'reply'; files?: string[] } = {}
 ): string {
   let prompt: string;
-  if (role === 'engineer' && o.task === 'resolve') {
+  if (role === 'ba' && o.task === 'reply') {
+    prompt = `The person wrote on Foreman ticket ${ticketId}. Read the chat, then revise the requirements.`;
+  } else if (role === 'engineer' && o.task === 'resolve') {
     const files = o.files?.length ? ` in ${o.files.join(', ')}` : '';
     prompt = `Main moved under Foreman ticket ${ticketId} and merging it into the ticket's branch left conflicts${files}. Resolve them so every acceptance criterion still holds, run the project's checks, then write your notes.`;
   } else if (role === 'engineer' && o.attempt && o.attempt > 0) {

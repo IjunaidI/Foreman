@@ -47,8 +47,8 @@ export interface StartRunArgs {
   id: string;
   attempt?: number;
   limit?: number;
-  /** Engineer started to resolve a sync conflict (Plan 9), with the conflicted paths. */
-  task?: 'resolve';
+  /** Engineer started to resolve a sync conflict (Plan 9), with the conflicted paths; BA started to read the chat (Plan 12). */
+  task?: 'resolve' | 'reply';
   files?: string[];
 }
 

@@ -106,3 +106,15 @@ describe('promptFor and a sync conflict (Plan 9)', () => {
     expect(promptFor('qa', 'FM-003', { task: 'resolve' })).toBe('Test Foreman ticket FM-003.');
   });
 });
+
+describe('promptFor and the chat (Plan 12)', () => {
+  it('tells BA the person wrote, and to read the chat first', () => {
+    expect(promptFor('ba', 'FM-002', { task: 'reply' }))
+      .toBe('The person wrote on Foreman ticket FM-002. Read the chat, then revise the requirements.');
+  });
+
+  it('means nothing to the other roles', () => {
+    expect(promptFor('engineer', 'FM-002', { task: 'reply' })).toBe('Implement Foreman ticket FM-002.');
+    expect(promptFor('qa', 'FM-002', { task: 'reply' })).toBe('Test Foreman ticket FM-002.');
+  });
+});

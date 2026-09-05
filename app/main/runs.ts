@@ -35,6 +35,12 @@ export interface Runs {
    * restarts. Returns the ids it closed.
    */
   reapOrphans(): Promise<string[]>;
+  /**
+   * Cut a run in flight (Plan 12: the person wrote, and BA must read it
+   * before it finishes). Resolves once the run has settled — `finish_run`
+   * done, listeners called — or at once when nothing is in flight.
+   */
+  interrupt(role: RoleId, id: string): Promise<void>;
   runningFor(id: string): RoleId | null;
   anyRunning(): boolean;
   onSettled(cb: SettledListener): () => void;
@@ -46,9 +52,10 @@ const key = (role: RoleId, id: string) => `${role}:${id}`;
 
 export function createRuns(deps: RunsDeps): Runs {
   const inFlight = new Map<string, Promise<void>>();
+  const controllers = new Map<string, AbortController>();
   const listeners = new Set<SettledListener>();
 
-  async function execute(role: RoleId, id: string, place: RunPlace, a: StartRunArgs): Promise<void> {
+  async function execute(role: RoleId, id: string, place: RunPlace, a: StartRunArgs, signal: AbortSignal): Promise<void> {
     let outcome: RunOutcome = { status: 'error', error: 'The run never started.' };
     deps.feed.start(id, role);
     try {
@@ -57,6 +64,7 @@ export function createRuns(deps: RunsDeps): Runs {
         ...(place.worktree ? { worktree: place.worktree } : {}),
         attempt: a.attempt, limit: a.limit,
         ...(a.task ? { task: a.task, files: a.files } : {}),
+        signal,
       });
     } catch (e) {
       outcome = { status: 'error', error: (e as Error).message };
@@ -66,6 +74,7 @@ export function createRuns(deps: RunsDeps): Runs {
       await deps.tools.finish_run({ id, ...(outcome.sessionId ? { session_id: outcome.sessionId } : {}) })
         .catch((e: Error) => deps.log(`[${id}] finish_run failed: ${e.message}`));
       inFlight.delete(key(role, id));
+      controllers.delete(key(role, id));
       deps.notify({ reason: 'run_settled', id });
       for (const cb of listeners) {
         try { cb(id, role, outcome); } catch (e) { deps.log(`[${id}] settled listener threw: ${(e as Error).message}`); }
@@ -92,9 +101,19 @@ export function createRuns(deps: RunsDeps): Runs {
         return { started: false, reason: (e as Error).message };
       }
       deps.notify({ reason: 'run_started', id });
-      const done = execute(role, id, place, a).finally(release);
+      const controller = new AbortController();
+      controllers.set(k, controller);
+      const done = execute(role, id, place, a, controller.signal).finally(release);
       inFlight.set(k, done);
       return { started: true };
+    },
+    async interrupt(role, id) {
+      const k = key(role, id);
+      const done = inFlight.get(k);
+      if (!done) return;
+      deps.log(`[${id}] interrupting ${ROLES[role].label}: the person wrote on the ticket`);
+      controllers.get(k)?.abort();
+      await done;
     },
     async reapOrphans() {
       const { tickets } = await deps.tools.list_tickets() as { tickets: Array<{ ticket: { id: string; run?: { role: RoleId } } }> };

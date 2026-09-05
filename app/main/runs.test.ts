@@ -148,4 +148,45 @@ describe('runs and a sync conflict (Plan 9)', () => {
       await h.runs.idle();
     } finally { await h.cleanup(); }
   });
+
+  it('interrupts a run in flight and resolves once it has settled (Plan 12)', async () => {
+    const h = await harness(async (req) => {
+      await new Promise<void>((r) => req.signal!.addEventListener('abort', () => r(), { once: true }));
+      return { status: 'interrupted', error: 'Interrupted: the person wrote on the ticket.' };
+    });
+    try {
+      const settled = vi.fn();
+      h.runs.onSettled(settled);
+      await h.runs.start({ role: 'ba', id: h.id });
+      expect(h.runs.runningFor(h.id)).toBe('ba');
+      await h.runs.interrupt('ba', h.id);
+      expect(h.runs.runningFor(h.id)).toBeNull();
+      expect(settled).toHaveBeenCalledWith(h.id, 'ba', expect.objectContaining({ status: 'interrupted' }));
+      expect((await h.tools.get_ticket({ id: h.id })).ticket.run).toBeUndefined();
+      expect(h.log).toHaveBeenCalledWith(expect.stringMatching(/interrupting BA/));
+    } finally { await h.cleanup(); }
+  });
+
+  it('resolves at once when nothing is in flight, and never touches another role', async () => {
+    const h = await harness();
+    try {
+      await h.runs.interrupt('ba', h.id);
+      await h.runs.start({ role: 'engineer', id: h.id });
+      await h.runs.interrupt('ba', h.id);
+      expect(h.runs.runningFor(h.id)).toBe('engineer');
+      h.gate.release();
+      await h.runs.idle();
+    } finally { await h.cleanup(); }
+  });
+
+  it('passes the reply task to the runner', async () => {
+    const h = await harness();
+    try {
+      await h.runs.start({ role: 'ba', id: h.id, task: 'reply' });
+      await vi.waitFor(() => expect(h.runner).toHaveBeenCalledTimes(1));
+      expect(h.runner.mock.calls[0][0]).toMatchObject({ role: 'ba', task: 'reply' });
+      h.gate.release();
+      await h.runs.idle();
+    } finally { await h.cleanup(); }
+  });
 });

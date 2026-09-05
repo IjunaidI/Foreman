@@ -6,9 +6,21 @@ export interface RunOptions {
   /** Set when Engineer is re-run after a failed verdict; names the failure in the prompt. */
   attempt?: number;
   limit?: number;
-  /** Set when Engineer is started to resolve a sync conflict (Plan 9); `files` are the conflicted paths. */
-  task?: 'resolve';
+  /** Engineer started to resolve a sync conflict (Plan 9), `files` the conflicted paths; BA started because the person wrote (Plan 12). */
+  task?: 'resolve' | 'reply';
   files?: string[];
+}
+
+/**
+ * Whether BA is being started to answer the person (Plan 12): the chat's
+ * last message is theirs and BA has written requirements before. A first
+ * run reads the request off the ticket as it always did.
+ */
+export function replyDue(record: TicketRecord): boolean {
+  if (record.requirements === null) return false;
+  const messages = record.chat?.messages ?? [];
+  const last = messages[messages.length - 1];
+  return last !== undefined && last.from === 'person';
 }
 
 export interface TickOptions {
@@ -53,10 +65,12 @@ export async function tick(
     if (!role) continue;
     if (serialise && BUILDING.has(role) && building) continue;
     const retry = record.ticket.retry ?? { attempt: 0, limit: 3 };
-    const resolve = role === 'engineer' && record.ticket.sync
+    const task = role === 'engineer' && record.ticket.sync
       ? { task: 'resolve' as const, files: record.ticket.sync.files }
-      : {};
-    if (await start(role, record.ticket.id, { attempt: retry.attempt, limit: retry.limit, ...resolve })) {
+      : role === 'ba' && replyDue(record)
+        ? { task: 'reply' as const }
+        : {};
+    if (await start(role, record.ticket.id, { attempt: retry.attempt, limit: retry.limit, ...task })) {
       started.push({ id: record.ticket.id, role });
       if (BUILDING.has(role)) building = true;
     }

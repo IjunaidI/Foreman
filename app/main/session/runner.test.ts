@@ -138,6 +138,25 @@ describe('run', () => {
     expect(interrupt).toHaveBeenCalledTimes(1);
   });
 
+  it('interrupts and reports interrupted when the signal aborts (Plan 12)', async () => {
+    const { q, interrupt } = fakeQuery([], { hang: true });
+    const controller = new AbortController();
+    const p = run({ ...req, signal: controller.signal }, deps(q, { stallMs: 60_000, timeBoxMs: 60_000 }));
+    controller.abort();
+    const out = await p;
+    expect(out.status).toBe('interrupted');
+    expect(out.error).toMatch(/the person wrote/);
+    expect(interrupt).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports interrupted at once when the signal was already aborted', async () => {
+    const { q } = fakeQuery([], { hang: true });
+    const controller = new AbortController();
+    controller.abort();
+    const out = await run({ ...req, signal: controller.signal }, deps(q, { stallMs: 60_000, timeBoxMs: 60_000 }));
+    expect(out.status).toBe('interrupted');
+  });
+
   it('classifies a native crash from the exit code', async () => {
     const { q } = fakeQuery([], { reject: new Error('Claude Code process exited with code 139') });
     const out = await run(req, deps(q));

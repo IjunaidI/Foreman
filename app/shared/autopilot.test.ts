@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { tick } from './autopilot';
+import { tick, replyDue } from './autopilot';
 import type { TicketRecord } from './ticketSchema';
 
 function record(id: string, over: Partial<TicketRecord['ticket']> = {}, extra: Partial<TicketRecord> = {}): TicketRecord {
@@ -105,3 +105,33 @@ describe('tick and a sync conflict (Plan 9)', () => {
   });
 });
 
+describe('the reply task (Plan 12)', () => {
+  const msg = (from: 'person' | 'ba', id: string) => ({ id, from, at: '2026-09-05T10:00:00.000Z', text: 'x' });
+  const atBA = (extra: Partial<TicketRecord>) =>
+    record('FM-001', { stage: 'ba', gates: {} }, { requirements: { completeness: 'partial', criteria: [], questions: [], assumptions: [] }, ...extra });
+
+  it('is due when the last message is the person\'s and BA has written before', () => {
+    expect(replyDue(atBA({ chat: { messages: [msg('person', 'M-1'), msg('ba', 'M-2'), msg('person', 'M-3')] } }))).toBe(true);
+  });
+
+  it('is not due on a first run, when BA spoke last, or with no chat', () => {
+    expect(replyDue(record('FM-001', { stage: 'intake', gates: {} }, { requirements: null, chat: { messages: [msg('person', 'M-1')] } }))).toBe(false);
+    expect(replyDue(atBA({ chat: { messages: [msg('person', 'M-1'), msg('ba', 'M-2')] } }))).toBe(false);
+    expect(replyDue(atBA({ chat: null }))).toBe(false);
+    expect(replyDue(atBA({}))).toBe(false);
+  });
+
+  it('starts BA with the reply task when it is due', async () => {
+    const start = vi.fn((_r: unknown, _id: string, _opts: unknown) => true);
+    const rec = atBA({ chat: { messages: [msg('person', 'M-1'), msg('ba', 'M-2'), msg('person', 'M-3')] } });
+    expect(await tick([rec], start, NOW)).toEqual([{ id: 'FM-001', role: 'ba' }]);
+    expect(start.mock.calls[0][2]).toEqual({ attempt: 0, limit: 3, task: 'reply' });
+  });
+
+  it('starts BA plainly on a first run', async () => {
+    const start = vi.fn((_r: unknown, _id: string, _opts: unknown) => true);
+    const rec = record('FM-001', { stage: 'intake', gates: {} }, { requirements: null, chat: { messages: [msg('person', 'M-1')] } });
+    await tick([rec], start, NOW);
+    expect(start.mock.calls[0][2]).toEqual({ attempt: 0, limit: 3 });
+  });
+});

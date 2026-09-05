@@ -32,9 +32,11 @@ export interface RunRequest {
   worktree?: string;
   attempt?: number;
   limit?: number;
-  /** Engineer started to resolve a sync conflict (Plan 9). */
-  task?: 'resolve';
+  /** Engineer started to resolve a sync conflict (Plan 9); BA started because the person wrote (Plan 12). */
+  task?: 'resolve' | 'reply';
   files?: string[];
+  /** Aborted by main when the person writes on the ticket (Plan 12): the run ends as `interrupted`. */
+  signal?: AbortSignal;
 }
 
 export interface RunnerDeps {
@@ -51,7 +53,7 @@ export interface RunnerDeps {
   hooks?: Options['hooks'];
 }
 
-export type RunStatus = 'success' | 'error' | 'stalled' | 'time_boxed' | 'crashed' | 'auth';
+export type RunStatus = 'success' | 'error' | 'stalled' | 'time_boxed' | 'crashed' | 'auth' | 'interrupted';
 
 export interface RunOutcome {
   status: RunStatus;
@@ -125,6 +127,11 @@ export async function run(req: RunRequest, deps: RunnerDeps): Promise<RunOutcome
   const interruptPromise = new Promise<'interrupted'>((r) => { interrupt = () => r('interrupted'); });
   let status: RunStatus | null = null;
   const timeBox = setTimeout(() => { status = 'time_boxed'; interrupt(); }, timeBoxMs);
+  // The person wrote on the ticket (Plan 12): the run is cut so the role can
+  // start again having read the message. Only main ever aborts, and only BA.
+  const onAbort = () => { status = 'interrupted'; interrupt(); };
+  if (req.signal?.aborted) onAbort();
+  else req.signal?.addEventListener('abort', onAbort, { once: true });
 
   const outcome: RunOutcome = { status: 'error' };
   let producedOutput = false;
@@ -142,8 +149,11 @@ export async function run(req: RunRequest, deps: RunnerDeps): Promise<RunOutcome
       });
       if (raced.kind === 'interrupted') {
         await q.interrupt().catch(() => undefined);
-        outcome.status = status ?? 'time_boxed';
-        outcome.error = `The run hit its time box of ${Math.round(timeBoxMs / 60000)} minutes.`;
+        // `status` is set from closures, which narrowing cannot see.
+        outcome.status = (status as RunStatus | null) ?? 'time_boxed';
+        outcome.error = outcome.status === 'interrupted'
+          ? 'Interrupted: the person wrote on the ticket.'
+          : `The run hit its time box of ${Math.round(timeBoxMs / 60000)} minutes.`;
         break;
       }
       if (raced.kind === 'stalled') {
@@ -197,6 +207,7 @@ export async function run(req: RunRequest, deps: RunnerDeps): Promise<RunOutcome
     }
   } finally {
     clearTimeout(timeBox);
+    req.signal?.removeEventListener('abort', onAbort);
   }
 
   deps.log(`[${req.ticketId}] ${req.role} ${outcome.status}${outcome.error ? `: ${outcome.error}` : ''}`);
