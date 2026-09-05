@@ -1,13 +1,15 @@
 # Foreman — Status
 
-**Updated:** 2026-09-05, late (Plans 8b and 9a done and verified live; S3 deletions done)
+**Updated:** 2026-09-05, end of session (Plans 8b and 9a done and verified
+live; S3 deletions done; A17 and A18 drafted as proposed amendments)
 **Branch:** `main`. **Nothing has ever been pushed**: `git push` fails from an
 agent session with `could not read Username` (no credential helper reaches
 it), so push from a terminal.
 **Phase:** **Foreman is its own Electron app**; every ticket builds in its
 own worktree (8b) and a Ready ticket ships to the project's branch, pushed,
-by one click or on its own (9a). Next: 9b needs the person's Apple
-credentials; then A17/A18 as amendments, then Plan 10 (the face).
+by one click or on its own (9a). **Next: the person confirms or amends A17
+(memory) and A18 (chat)**, then Plan 12 (chat) is designed, then Plan 10
+(the face). 9b (signing) whenever the Apple credentials exist.
 **State:** 629 tests passing, typecheck clean, `npm run dev` runs the app,
 `npm run dist` packages it unsigned (the DMG on disk predates 8b and 9).
 
@@ -17,10 +19,16 @@ credentials; then A17/A18 as amendments, then Plan 10 (the face).
 
 Read `CLAUDE.md` first for the hard constraints, then this file. Then
 `docs/2026-09-03-standalone-kickoff.md` for why the app exists, and spec
-amendments A11–A16 in `docs/spec/foreman-rev2.md` for the direction.
+amendments A11–A18 in `docs/spec/foreman-rev2.md` for the direction (A17 and
+A18 are *proposed*: read them as the question the person is being asked).
 
 **First two minutes:**
 
+0. **The one open decision.** A17 and A18 at the end of the spec are drafts
+   with a recommendation each. If the person has confirmed them, write the
+   Plan 12 design (chat) in the shape of `docs/specs/2026-09-05-foreman-ship-design.md`
+   and proceed; if not, ask before designing anything on them. Nothing else
+   in the roadmap is blocked on this except Plans 11 and 12.
 1. **Push.** `git log --oneline origin/main..HEAD`, then `git push origin main`
    from a terminal. An agent session has no GitHub credentials.
 2. **One S3 leftover needs a terminal:** the symlink
@@ -53,7 +61,7 @@ amendments A11–A16 in `docs/spec/foreman-rev2.md` for the direction.
 ```bash
 nvm use 24
 cd ~/Documents/GitHub/Foreman
-npm run test:run                 # 507 tests
+npm run test:run                 # 629 tests
 npm run typecheck
 FOREMAN_PROJECT=~/foreman-demo env -u ELECTRON_RUN_AS_NODE npm run dev
 ```
@@ -132,7 +140,7 @@ Plans 5 and 6 were folded into 8 and 9.
 
 Source layout is in `CLAUDE.md`.
 
-## Next: 9b when credentials exist, then A17/A18, then Plan 10
+## Next: confirm A17/A18 → Plan 12 (chat) → Plan 10 (the face) → Plan 11 (memory); 9b when credentials exist
 
 Why the Rev 3 redirect, in one paragraph: a real "update readme" ticket once
 produced 26 criteria and 12 assumptions, nothing moved between stages without
