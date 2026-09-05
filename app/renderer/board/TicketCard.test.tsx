@@ -179,3 +179,25 @@ describe('TicketCard and the branch (Plan 8b)', () => {
   });
 });
 
+describe('TicketCard once shipped (Plan 9)', () => {
+  const shipped = (pushed: 'pushed' | 'no-remote') => rec(
+    { stage: 'shipped', shipped: { at: '', commit: 'c0ffee', onto: 'main', pushed } },
+    { implNotes: { covers: ['AC-1'] } }
+  );
+
+  it('shows SHIPPED, and no branch chips', () => {
+    render(<TicketCard record={shipped('pushed')} onOpen={() => {}} />);
+    expect(screen.getByText('SHIPPED')).toHaveAttribute('data-kind', 'shipped');
+    expect(screen.queryByText('NO BRANCH')).not.toBeInTheDocument();
+  });
+
+  it('says when it did not reach a remote', () => {
+    render(<TicketCard record={shipped('no-remote')} onOpen={() => {}} />);
+    expect(screen.getByText('SHIPPED · NOT PUSHED')).toBeInTheDocument();
+  });
+
+  it('says Shipping… while a ship is in flight', () => {
+    render(<TicketCard record={rec({ stage: 'review', ship: { started_at: '' } })} onOpen={() => {}} />);
+    expect(screen.getByText('Shipping…')).toBeInTheDocument();
+  });
+});

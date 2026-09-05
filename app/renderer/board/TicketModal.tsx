@@ -10,7 +10,8 @@ import { GateActions } from './GateActions';
 import { useTicketDetail } from './useTicketDetail';
 import { startRole, type RoleId } from './agentSession';
 import { STAGES } from '../../shared/stages';
-import { manualRun, inFlight } from '../../shared/transitions';
+import { manualRun, inFlight, shippable } from '../../shared/transitions';
+import { ShipSection } from './ShipSection';
 import { onChanged as onStoreChanged } from './foremanClient';
 import { ActivityFeed } from './ActivityFeed';
 import { useRunLog } from './useRunLog';
@@ -51,7 +52,7 @@ export function TicketModal({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { record, loading, error, actionError, busy, answer, setGate, sendBack } =
+  const { record, loading, error, actionError, busy, answer, setGate, sendBack, ship } =
     useTicketDetail(id, onChanged);
   // A run takes minutes and nothing visible happens when it starts, so the
   // button has to say so — otherwise a second click looks like the obvious move.
@@ -151,7 +152,12 @@ export function TicketModal({
             onClick={() => {
               setRunError(null);
               setRunning(nextRole);
-              startRole(nextRole, ticket.id, { attempt: retry.attempt, limit: retry.limit })
+              // A conflicted sync (Plan 9) is resolved, not implemented: the
+              // autopilot passes the same task, and the prompt names the files.
+              startRole(nextRole, ticket.id, {
+                attempt: retry.attempt, limit: retry.limit,
+                ...(nextRole === 'engineer' && ticket.sync ? { task: 'resolve' as const, files: ticket.sync.files } : {}),
+              })
                 .then((r) => {
                   if (r.started) { onChanged(); return; }
                   setRunError(r.reason ?? 'It did not start.');
@@ -252,6 +258,11 @@ export function TicketModal({
         <p className="foreman-modal__error" role="alert">{actionError}</p>
       ) : null}
 
+      {!malformed && (ticket.stage === 'review' || ticket.stage === 'shipped') ? (
+        <ShipSection ticket={ticket} can={shippable(record)} busy={busy} onShip={ship} />
+      ) : null}
+
+      {ticket.stage === 'shipped' ? null : (
       <GateActions
         unansweredCount={unanswered}
         designPassed={designPassed}
@@ -261,6 +272,7 @@ export function TicketModal({
         onWaive={(reason) => setGate('WAIVED', reason)}
         onSendBack={sendBack}
       />
+      )}
     </ForemanDialog>
   );
 }

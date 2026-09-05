@@ -353,3 +353,58 @@ describe('TicketModal and the branch (Plan 8b)', () => {
   });
 });
 
+describe('TicketModal and the ship (Plan 9)', () => {
+  const ready = (over: Partial<TicketRecord['ticket']> = {}) => {
+    const r = past('review');
+    return {
+      ...r,
+      ticket: {
+        ...r.ticket,
+        gates: { ...r.ticket.gates, verdict: { verdict: 'PASS' as const, at: '2026-09-05T00:00:00.000Z', by: 'qa' as const } },
+        branch: 'foreman/FM-003',
+        retry: { attempt: 0, limit: 3 },
+        ...over,
+      },
+      implNotes: { covers: ['AC-1'] },
+      testReport: { verdict: 'PASS' as const, results: [] },
+    };
+  };
+
+  it('offers Ship at Review and sends the ticket to main', async () => {
+    const call = backend({ get_ticket: () => ready(), ship_ticket: () => ({ shipped: true, commit: 'c0ffee', pushed: 'no-remote' }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByTestId('ship-status')).toHaveTextContent('Ready to ship.');
+    await userEvent.click(screen.getByRole('button', { name: 'Ship' }));
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('ship_ticket', { id: 'FM-003' }));
+  });
+
+  it('shows the refusal verbatim when the ship cannot happen', async () => {
+    backend({ get_ticket: () => ready(), ship_ticket: () => ({ shipped: false, reason: 'The project has staged changes. Commit or unstage them, then ship again.' }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ship' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('staged changes');
+  });
+
+  it('says what a ship left behind, and drops the gate actions', async () => {
+    backend({ get_ticket: () => ready({ stage: 'shipped', shipped: { at: '', commit: 'c0ffee1234', onto: 'main', pushed: 'pushed' }, branch: undefined }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByTestId('ship-status')).toHaveTextContent('Shipped as c0ffee1 onto main · pushed');
+    expect(screen.queryByRole('button', { name: 'Ship' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send back to BA' })).not.toBeInTheDocument();
+  });
+
+  it('names the hand-off when main moved', async () => {
+    backend({ get_ticket: () => ready({ sync: { files: ['index.html'], main: 'abc', at: '' } }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    expect(await screen.findByTestId('ship-status')).toHaveTextContent('Engineer resolves conflicts in index.html');
+    expect(screen.getByRole('button', { name: 'Ship' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run Engineer' })).toBeInTheDocument();
+  });
+
+  it('starts Engineer by hand with the resolve task and the files', async () => {
+    const call = backend({ get_ticket: () => ready({ sync: { files: ['index.html'], main: 'abc', at: '' } }), start_run: () => ({ started: true }) });
+    render(<TicketModal id="FM-003" onClose={() => {}} onChanged={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Run Engineer' }));
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('start_run', { role: 'engineer', id: 'FM-003', attempt: 0, limit: 3, task: 'resolve', files: ['index.html'] }));
+  });
+});

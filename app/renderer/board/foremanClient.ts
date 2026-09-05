@@ -1,10 +1,10 @@
 import type { TicketRecord } from '../../shared/ticketSchema';
 import type { GateVerdict, RoleId } from '../../shared/types';
 import type {
-  ForemanBridge, ChangedEvent, RunLog, StartRunArgs, StartRunResult, ProjectInfo,
+  ForemanBridge, ChangedEvent, RunLog, StartRunArgs, StartRunResult, ProjectInfo, ShipResult,
 } from '../../shared/ipc';
 
-export type { RunLog } from '../../shared/ipc';
+export type { RunLog, ShipResult } from '../../shared/ipc';
 
 /** Raised when main is not reachable, so the board can say so plainly. */
 export class ForemanBackendUnavailable extends Error {
@@ -92,4 +92,17 @@ export async function getAutopilot(): Promise<boolean> {
 
 export async function setAutopilot(on: boolean): Promise<void> {
   await call('set_autopilot', { on });
+}
+
+// Plan 9: the ship.
+export async function shipTicket(id: string): Promise<ShipResult> {
+  return call<ShipResult>('ship_ticket', { id });
+}
+
+export async function getAutoShip(): Promise<boolean> {
+  return Boolean(await call<boolean>('get_auto_ship'));
+}
+
+export async function setAutoShip(on: boolean): Promise<void> {
+  await call('set_auto_ship', { on });
 }

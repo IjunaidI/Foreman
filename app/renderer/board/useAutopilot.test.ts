@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useAutopilot } from './useAutopilot';
+import { useAutopilot, useAutoShip } from './useAutopilot';
 import { setForemanBridge } from './foremanClient';
 import { fakeBridge } from './testBridge';
 
@@ -32,5 +32,18 @@ describe('useAutopilot', () => {
     on = false;
     act(() => emit({ reason: 'autopilot' }));
     await vi.waitFor(() => expect(result.current.auto).toBe(false));
+  });
+});
+
+describe('useAutoShip (Plan 9)', () => {
+  it('reads and writes the per-project toggle through main', async () => {
+    const call = vi.fn((name: string) => (name === 'get_auto_ship' ? false : {}));
+    setForemanBridge(fakeBridge(call).bridge);
+    const { result } = renderHook(() => useAutoShip());
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('get_auto_ship', {}));
+    expect(result.current.autoShip).toBe(false);
+    await act(async () => { result.current.setAutoShip(true); });
+    expect(result.current.autoShip).toBe(true);
+    expect(call).toHaveBeenCalledWith('set_auto_ship', { on: true });
   });
 });

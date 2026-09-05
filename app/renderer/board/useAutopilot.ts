@@ -1,34 +1,52 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getAutopilot, setAutopilot, onChanged } from './foremanClient';
+import { getAutopilot, setAutopilot, getAutoShip, setAutoShip, onChanged } from './foremanClient';
+import type { ChangedReason } from '../../shared/ipc';
 
 /**
- * The Auto toggle. The loop itself lives in main so it outlives the window;
- * this hook only mirrors the setting and lets the person flip it.
+ * A boolean setting that lives in main, mirrored here and flipped from here.
+ * The loop or the ship it governs runs in main so it outlives the window.
  */
-export function useAutopilot(): { auto: boolean; setAuto: (on: boolean) => void } {
-  const [auto, setAutoState] = useState(true);
+function useMainToggle(
+  read: () => Promise<boolean>,
+  write: (on: boolean) => Promise<void>,
+  reason: ChangedReason,
+  initial: boolean
+): [boolean, (on: boolean) => void] {
+  const [on, setOnState] = useState(initial);
   // A read that started before a local write must not overwrite it when it
   // lands; the write is the newer fact.
   const writes = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
-    const read = () => {
+    const refresh = () => {
       const seen = writes.current;
-      getAutopilot()
-        .then((on) => { if (!cancelled && writes.current === seen) setAutoState(on); })
+      read()
+        .then((v) => { if (!cancelled && writes.current === seen) setOnState(v); })
         .catch(() => undefined);
     };
-    read();
-    const off = onChanged((e) => { if (e.reason === 'autopilot') read(); });
+    refresh();
+    const off = onChanged((e) => { if (e.reason === reason) refresh(); });
     return () => { cancelled = true; off(); };
-  }, []);
+  }, [read, write, reason]);
 
-  const setAuto = useCallback((on: boolean) => {
+  const setOn = useCallback((v: boolean) => {
     writes.current += 1;
-    setAutoState(on);
-    void setAutopilot(on).catch(() => undefined);
-  }, []);
+    setOnState(v);
+    void write(v).catch(() => undefined);
+  }, [write]);
 
+  return [on, setOn];
+}
+
+/** The Auto toggle: whether roles chain on their own. On by default (A11). */
+export function useAutopilot(): { auto: boolean; setAuto: (on: boolean) => void } {
+  const [auto, setAuto] = useMainToggle(getAutopilot, setAutopilot, 'autopilot', true);
   return { auto, setAuto };
+}
+
+/** The Auto-ship toggle (Plan 9): whether a fresh PASS ships itself. Off by default, per project. */
+export function useAutoShip(): { autoShip: boolean; setAutoShip: (on: boolean) => void } {
+  const [autoShip, set] = useMainToggle(getAutoShip, setAutoShip, 'ship', false);
+  return { autoShip, setAutoShip: set };
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getTicket, answerQuestion, setDesignGate, recallTicket } from './foremanClient';
+import { getTicket, answerQuestion, setDesignGate, recallTicket, shipTicket, type ShipResult } from './foremanClient';
 import { inFlight } from '../../shared/transitions';
 import type { TicketRecord } from '../../shared/ticketSchema';
 import type { GateVerdict } from '../../shared/types';
@@ -20,6 +20,8 @@ export interface TicketDetail {
   answer: (questionId: string, text: string) => Promise<boolean>;
   setGate: (verdict: GateVerdict, reason?: string) => Promise<boolean>;
   sendBack: (reason: string) => Promise<boolean>;
+  /** Plan 9. A refusal is a result, not an error: the reason is for the person to read. */
+  ship: () => Promise<ShipResult | null>;
 }
 
 /** Apply an answer locally so the row updates before the disk does. */
@@ -152,5 +154,25 @@ export function useTicketDetail(id: string | null, onChanged: () => void): Ticke
     [id, run]
   );
 
-  return { record, loading, error, actionError, busy, answer, setGate, sendBack };
+  const ship = useCallback(async (): Promise<ShipResult | null> => {
+    if (!id) return null;
+    setActionError(null);
+    setBusy(true);
+    let result: ShipResult | null = null;
+    try {
+      result = await shipTicket(id);
+    } catch (err) {
+      setActionError(`${(err as Error).message} — ${ticketPath(id)}`);
+    }
+    try {
+      setRecord(await getTicket(id));
+    } catch {
+      /* intentionally ignored */
+    }
+    changed.current();
+    setBusy(false);
+    return result;
+  }, [id]);
+
+  return { record, loading, error, actionError, busy, answer, setGate, sendBack, ship };
 }

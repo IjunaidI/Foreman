@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles/theme.css';
 import { BoardPanel } from './board/BoardPanel';
 import { useTickets } from './board/useTickets';
-import { useAutopilot } from './board/useAutopilot';
+import { useAutopilot, useAutoShip } from './board/useAutopilot';
 import { setForemanBridge, getProject } from './board/foremanClient';
 
 setForemanBridge(window.foreman ?? null);
@@ -20,6 +20,7 @@ function App() {
   const projectName = useProjectName();
   const { tickets, error, reload } = useTickets();
   const { auto, setAuto } = useAutopilot();
+  const { autoShip, setAutoShip } = useAutoShip();
   return (
     <BoardPanel
       projectName={projectName}
@@ -28,6 +29,8 @@ function App() {
       onRetry={reload}
       auto={auto}
       onToggleAuto={setAuto}
+      autoShip={autoShip}
+      onToggleAutoShip={setAutoShip}
     />
   );
 }

@@ -19,7 +19,8 @@ function chipsFor(record: TicketRecord): Chip[] {
   if (record.implNotes) chips.push({ kind: 'impl-notes', path: 'impl-notes.md' });
   // Where the work is (Plan 8b). A branch once the store gave the ticket one;
   // NO BRANCH when building happened in a project that is not a repository.
-  if (typeof record.ticket.branch === 'string') chips.push({ kind: 'branch', branch: record.ticket.branch });
+  if (record.ticket.shipped) chips.push({ kind: 'shipped', pushed: record.ticket.shipped.pushed === 'pushed' });
+  else if (typeof record.ticket.branch === 'string') chips.push({ kind: 'branch', branch: record.ticket.branch });
   else if (record.implNotes) chips.push({ kind: 'no-branch' });
   if (record.testReport) {
     chips.push({
@@ -49,6 +50,7 @@ export function TicketCard({
   const unverified =
     record.requirements?.criteria?.some((c) => effectiveStatus(c) === 'not_verified') ?? false;
   const running = inFlight(record);
+  const shipping = Boolean(ticket.ship) && !ticket.shipped;
   const stalledRun = !running && stalled(record);
   const lastRole = record.ticket.run?.role ?? record.ticket.runs?.[record.ticket.runs.length - 1]?.role;
 
@@ -90,6 +92,7 @@ export function TicketCard({
               {ROLE_WORD[ticket.run.role]} working · {ago(ticket.run.started_at)}
             </p>
           ) : null}
+          {shipping ? <p className="foreman-ticket__running">Shipping…</p> : null}
           {stalledRun && lastRole ? (
             <p className="foreman-ticket__stalled">{ROLE_WORD[lastRole]} stopped without a result</p>
           ) : null}

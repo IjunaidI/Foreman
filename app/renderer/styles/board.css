@@ -194,6 +194,47 @@
   border-color: var(--nim-warning);
 }
 
+/* Shipped: the work is on the project's branch. Green because it is done. */
+.foreman-chip[data-kind='shipped'] {
+  color: var(--nim-success);
+  border-color: var(--nim-success);
+}
+
+/* The end of the pipeline, at the foot of a Ready ticket (Plan 9). */
+.foreman-ship {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-tight);
+  padding: var(--fm-gap-tight) 0;
+  border-top: var(--fm-rule);
+}
+
+.foreman-ship__row {
+  display: flex;
+  align-items: center;
+  gap: var(--fm-gap-tight);
+  flex-wrap: wrap;
+}
+
+.foreman-ship__name {
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nim-text-muted);
+}
+
+.foreman-ship__status {
+  font-family: var(--fm-font-data);
+  font-size: var(--fm-size-chip);
+  color: var(--nim-text-faint);
+  overflow-wrap: anywhere;
+}
+
+.foreman-ship[data-shipped='true'] .foreman-ship__status {
+  color: var(--nim-success);
+}
+
 /* The signature: an inked, slightly askew inspection stamp. */
 .foreman-stamp {
   padding: 2px 6px;

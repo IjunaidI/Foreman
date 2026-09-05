@@ -24,6 +24,8 @@ export function BoardPanel({
   onRetry,
   auto = true,
   onToggleAuto = () => {},
+  autoShip = false,
+  onToggleAutoShip = () => {},
 }: {
   projectName: string;
   tickets: TicketRecord[];
@@ -31,6 +33,8 @@ export function BoardPanel({
   onRetry: () => void;
   auto?: boolean;
   onToggleAuto?: (on: boolean) => void;
+  autoShip?: boolean;
+  onToggleAutoShip?: (on: boolean) => void;
 }) {
   // The board holds only which ticket is open. The ticket's own contents are
   // read from the store by the modal, so there is still no local copy anywhere.
@@ -45,6 +49,8 @@ export function BoardPanel({
         blocked={tickets.filter(isHeld).length}
         auto={auto}
         onToggleAuto={onToggleAuto}
+        autoShip={autoShip}
+        onToggleAutoShip={onToggleAutoShip}
         onNewTicket={() => setIntakeOpen(true)}
       />
 

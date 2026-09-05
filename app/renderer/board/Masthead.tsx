@@ -4,6 +4,8 @@ export function Masthead({
   blocked,
   auto,
   onToggleAuto,
+  autoShip = false,
+  onToggleAutoShip = () => {},
   onNewTicket,
 }: {
   workspaceName: string;
@@ -11,6 +13,9 @@ export function Masthead({
   blocked: number;
   auto: boolean;
   onToggleAuto: (on: boolean) => void;
+  /** Plan 9: whether a fresh PASS ships itself for this project. */
+  autoShip?: boolean;
+  onToggleAutoShip?: (on: boolean) => void;
   onNewTicket: () => void;
 }) {
   return (
@@ -28,6 +33,15 @@ export function Masthead({
         onClick={() => onToggleAuto(!auto)}
       >
         {auto ? 'Auto' : 'Paused'}
+      </button>
+      <button
+        type="button"
+        className="foreman-button foreman-masthead__auto"
+        aria-pressed={autoShip}
+        title={autoShip ? 'A ticket that passes QA ships itself. Click to ship by hand instead.' : 'Shipping is by hand. Click to let a ticket that passes QA ship itself.'}
+        onClick={() => onToggleAutoShip(!autoShip)}
+      >
+        {autoShip ? 'Auto-ship' : 'Ship by hand'}
       </button>
       <button type="button" className="foreman-button" onClick={onNewTicket}>
         New ticket
