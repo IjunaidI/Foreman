@@ -16,17 +16,17 @@ export interface Gate {
 }
 
 export const STAGES: readonly Stage[] = [
-  { id: 'intake', label: 'Intake', empty: 'No requests waiting.' },
-  { id: 'ba', label: 'BA', empty: 'Nothing being specified.' },
-  { id: 'dev', label: 'Dev', empty: 'Nothing being built.' },
-  { id: 'qa', label: 'QA', empty: 'Nothing under test.' },
-  { id: 'review', label: 'Review', empty: 'Nothing awaiting sign-off.' },
+  { id: 'intake', label: 'Requests', empty: 'No requests.' },
+  { id: 'ba', label: 'Planning', empty: 'Nothing being planned.' },
+  { id: 'dev', label: 'Building', empty: 'Nothing being built.' },
+  { id: 'qa', label: 'Checking', empty: 'Nothing being checked.' },
+  { id: 'review', label: 'Ready', empty: 'Nothing ready.' },
   { id: 'shipped', label: 'Shipped', empty: 'Nothing shipped yet.' },
 ];
 
 export const GATES: readonly Gate[] = [
-  { id: 'design', after: 'ba', label: 'Design gate', waiting: 'Awaiting your approval' },
-  { id: 'verdict', after: 'qa', label: 'Verdict gate', waiting: 'Awaiting QA verdict' },
+  { id: 'design', after: 'ba', label: 'Plan check', waiting: 'Needs you' },
+  { id: 'verdict', after: 'qa', label: 'Test check', waiting: 'Being checked' },
 ];
 
 export function stageIndex(id: StageId): number {

@@ -1,6 +1,5 @@
 import type { RunLog } from './foremanClient';
-
-const ROLE_WORD = { ba: 'BA', engineer: 'Engineer', qa: 'QA' } as const;
+import { roleCap } from './words';
 const SHOW_WHILE_RUNNING = 60;
 const SHOW_AFTER = 3;
 
@@ -21,7 +20,7 @@ export function ago(iso: string, nowMs: number = Date.now()): string {
  * without the section outgrowing the ticket.
  */
 export function ActivityFeed({ log, nowMs = Date.now() }: { log: RunLog; nowMs?: number }) {
-  const role = log.role ? ROLE_WORD[log.role] : 'Foreman';
+  const role = log.role ? roleCap(log.role) : 'Foreman';
   const heading = log.running
     ? log.events.length === 0 ? `${role} is starting` : `${role} is working`
     : `${role} finished`;

@@ -1,8 +1,7 @@
 # Foreman The Face — Design (Plan 10)
 
-**Status:** drafted 2026-09-05, after Plan 12. The visual direction is the
-person's to pick (spec A14: "with visual directions to choose from"); the
-rest is settled here.
+**Status:** drafted 2026-09-05, after Plan 12; on 2026-09-06 the person
+chose direction **C, the wall**. Plan: `docs/plans/2026-09-06-foreman-face.md`.
 **Implements:** spec A14 (plain language on every surface) under A11 (the
 audience is not an engineer) and A18 (the chat is the ticket's first thing).
 **Amends:** every label a person reads; `STAGES` labels and empty lines; the

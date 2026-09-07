@@ -18,10 +18,10 @@ function rec(over: Partial<TicketRecord['ticket']> = {}, extra: Partial<TicketRe
 }
 
 describe('BoardPanel', () => {
-  it('renders all six stage columns in pipeline order', () => {
+  it('renders the five columns in pipeline order, in plain words (Plan 10)', () => {
     render(<BoardPanel projectName="project" tickets={[rec()]} error={null} onRetry={() => {}} />);
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent))
-      .toEqual(['Intake', 'BA', 'Dev', 'QA', 'Review', 'Shipped']);
+      .toEqual(['Requests', 'Planning', 'Building', 'Checking', 'Ready']);
   });
 
   it('places a ticket in its own stage column', () => {
@@ -87,6 +87,6 @@ describe('the masthead tally after a ship (Plan 9)', () => {
     const shipped = rec();
     shipped.ticket = { ...shipped.ticket, id: 'FM-009', stage: 'shipped', shipped: { at: '', commit: 'c', onto: 'main', pushed: 'pushed' } };
     render(<BoardPanel projectName="project" tickets={[rec(), shipped]} error={null} onRetry={() => {}} />);
-    expect(screen.getByText(/1 open/)).toBeInTheDocument();
+    expect(screen.getByText(/1 in progress/)).toBeInTheDocument();
   });
 });

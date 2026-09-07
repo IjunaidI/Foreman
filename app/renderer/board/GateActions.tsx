@@ -4,23 +4,23 @@ import type { FormEvent } from 'react';
 type Prompt = 'waive' | 'send-back';
 
 const PROMPT_LABEL: Record<Prompt, string> = {
-  waive: 'Why is this being waived?',
-  'send-back': 'Why is this going back?',
+  waive: 'Why skip the check?',
+  'send-back': 'What should change?',
 };
 
 const PROMPT_COMMIT: Record<Prompt, string> = {
-  waive: 'Waive',
-  'send-back': 'Send back',
+  waive: 'Skip the check',
+  'send-back': 'Send it back',
 };
 
 /**
- * The write half of the modal. Two rules the audit trail depends on:
+ * The plan check's controls. Two rules the audit trail depends on:
  *
  * - Approval is refused while any question is unanswered, and the note says so
  *   rather than the button greying out in silence.
- * - Both `Waive` and `Send back to BA` collect a reason first. Waive because a
- *   waived gate with no recorded reason is how an audit trail becomes worthless;
- *   send back because `recallTicket` rejects a blank one outright.
+ * - Both `Skip the check…` and `Send it back` collect a reason first. Skipping
+ *   because a waived gate with no recorded reason is how an audit trail becomes
+ *   worthless; sending back because `recallTicket` rejects a blank one outright.
  */
 export function GateActions({
   unansweredCount,
@@ -34,16 +34,14 @@ export function GateActions({
 }: {
   unansweredCount: number;
   /**
-   * The design gate is already behind this ticket. Approving or waiving it
-   * again is meaningless, so only the send-back remains — it is the recourse
-   * at every later stage too.
+   * The plan check is already behind this ticket. Approving or skipping it
+   * again is meaningless, so only the send-back remains.
    */
   designPassed: boolean;
   /**
-   * Whether `Send back to BA` is offered. Since the chat (Plan 12) a message
-   * recalls a ticket at Dev or QA and reopens one at BA, so the button is
-   * for Review only, where a message becomes a new request instead. Absent
-   * means offered, as before.
+   * Whether `Send it back` is offered. Since the chat (Plan 12) a message
+   * recalls a ticket at Building or Checking and reopens one at Planning, so
+   * the button is for Ready only. Absent means offered.
    */
   canSendBack?: boolean;
   /** Set only when no decision can be made at all — a ticket that would not parse. */
@@ -62,7 +60,7 @@ export function GateActions({
       ? `${unansweredCount} question${unansweredCount === 1 ? '' : 's'} unanswered`
       : null);
 
-  const note = designPassed ? 'Design gate passed' : (approveBlocked ?? 'Ready to approve');
+  const note = designPassed ? 'The plan was approved' : (approveBlocked ?? 'Ready for your approval');
 
   function dismiss() {
     setPrompt(null);
@@ -79,9 +77,9 @@ export function GateActions({
   }
 
   return (
-    <footer className="foreman-gate-actions">
+    <footer className="foreman-gate-actions" data-testid="plan-check">
       <div className="foreman-gate-actions__head">
-        <span className="foreman-gate-actions__name">Design gate</span>
+        <span className="foreman-gate-actions__name">Plan check</span>
         <span className="foreman-gate-actions__note" data-testid="gate-note">
           {note}
         </span>
@@ -118,7 +116,7 @@ export function GateActions({
               disabled={busy || approveBlocked !== null}
               onClick={() => void onApprove()}
             >
-              Approve design
+              Approve the plan
             </button>
           )}
           {canSendBack ? (
@@ -128,7 +126,7 @@ export function GateActions({
               disabled={busy || disabledReason !== null}
               onClick={() => setPrompt('send-back')}
             >
-              Send back to BA
+              Send it back
             </button>
           ) : null}
           {designPassed ? null : (
@@ -138,7 +136,7 @@ export function GateActions({
               disabled={busy || disabledReason !== null}
               onClick={() => setPrompt('waive')}
             >
-              Waive…
+              Skip the check…
             </button>
           )}
         </div>

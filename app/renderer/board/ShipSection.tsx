@@ -38,9 +38,9 @@ export function ShipSection({
   } else if (shipping) {
     status = 'Shipping…';
   } else if (ticket.sync) {
-    status = `Main moved; Engineer resolves conflicts in ${ticket.sync.files.join(', ')} first.`;
+    status = `Main moved; the builder resolves conflicts in ${ticket.sync.files.join(', ')} first.`;
   } else if (ticket.recheck) {
-    status = 'Main moved; QA re-checks the ticket first.';
+    status = 'Main moved; the checker looks again first.';
   } else if (!can.ok) {
     status = can.reason;
   } else {

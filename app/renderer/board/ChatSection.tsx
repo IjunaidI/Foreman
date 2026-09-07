@@ -27,8 +27,8 @@ export function composerMode(stage: StageId, openQuestions: number): ComposerMod
 }
 
 const PLACEHOLDER: Record<ComposerMode, string> = {
-  more: 'Tell BA more',
-  reply: 'Reply to BA',
+  more: 'Tell the planner more',
+  reply: 'Reply to the planner',
   change: 'Change what you asked for',
   'new-request': 'Ask for more as a new request',
 };
@@ -95,7 +95,7 @@ export function ChatSection({
   return (
     <section className="foreman-modal__section foreman-chat" data-testid="chat" data-mode={mode}>
       <h3 className="foreman-modal__section-name">
-        Chat with BA
+        Chat with the planner
         <span className="foreman-modal__count">
           {openIds.size > 0 ? `${openIds.size} waiting on you` : `${messages.length} message${messages.length === 1 ? '' : 's'}`}
         </span>
@@ -116,7 +116,7 @@ export function ChatSection({
                 data-testid={`message-${m.id}`}
               >
                 <span className="foreman-chat__stamp">
-                  {m.from === 'person' ? 'You' : 'BA'} · {shortStamp(m.at)}
+                  {m.from === 'person' ? 'You' : 'The planner'} · {shortStamp(m.at)}
                   {open ? ' · waiting on you' : ''}
                 </span>
                 <p className="foreman-chat__text">{m.text}</p>
@@ -155,11 +155,11 @@ export function ChatSection({
             ? `Created ${created} from your message. BA is on it.`
             : stage === 'shipped'
               ? 'This ticket has shipped. A message here starts a new request.'
-              : 'This ticket is ready. A message here starts a new request; use Send back to BA if it is wrong.'}
+              : 'This ticket is ready. A message here starts a new request; use Send it back if it is wrong.'}
         </p>
       ) : baLive ? (
         <p className="foreman-chat__note foreman-chat__live" data-testid="chat-live" role="status">
-          BA is reading your {messages.length <= 1 ? 'request' : 'message'}{lastEvent ? ` · ${lastEvent}` : ''}
+          The planner is reading your {messages.length <= 1 ? 'request' : 'message'}{lastEvent ? ` · ${lastEvent}` : ''}
         </p>
       ) : null}
     </section>

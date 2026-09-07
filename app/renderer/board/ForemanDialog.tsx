@@ -27,11 +27,14 @@ export function ForemanDialog({
   testId,
   onClose,
   children,
+  layout = 'sheet',
 }: {
   labelledBy: string;
   testId: string;
   onClose: () => void;
   children: ReactNode;
+  /** `order` (Plan 10): the work order, filling the board. `sheet`: a centred dialog. */
+  layout?: 'sheet' | 'order';
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -74,6 +77,7 @@ export function ForemanDialog({
   return (
     <div
       className="foreman-scrim"
+      data-layout={layout}
       data-testid={`${testId}-scrim`}
       onMouseDown={(e: ReactMouseEvent<HTMLDivElement>) => {
         if (e.target === e.currentTarget) onClose();
@@ -81,7 +85,7 @@ export function ForemanDialog({
     >
       <div
         ref={dialogRef}
-        className="foreman-dialog"
+        className={layout === 'order' ? 'foreman-dialog foreman-dialog--order' : 'foreman-dialog'}
         data-testid={testId}
         role="dialog"
         aria-modal="true"

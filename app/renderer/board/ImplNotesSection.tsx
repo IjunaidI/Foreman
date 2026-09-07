@@ -1,13 +1,13 @@
 import type { ImplNotesFile } from '../../shared/ticketSchema';
 
 /** What the Engineer built, and which criteria it claims to have satisfied. */
-export function ImplNotesSection({ notes }: { notes: ImplNotesFile | null }) {
+export function ImplNotesSection({ notes, total }: { notes: ImplNotesFile | null; total?: number }) {
   return (
     <section className="foreman-modal__section">
       <h3 className="foreman-modal__section-name">
-        Implementation
+        What was built
         {notes ? (
-          <span className="foreman-modal__count">{notes.covers.length} covered</span>
+          <span className="foreman-modal__count">{typeof total === 'number' ? `${notes.covers.length} of ${total} done` : `${notes.covers.length} done`}</span>
         ) : null}
       </h3>
       {!notes ? (

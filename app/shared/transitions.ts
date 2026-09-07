@@ -75,13 +75,13 @@ export function shippable(record: TicketRecord, nowMs: number = Date.now()): { o
   const t = record.ticket;
   if (record.malformed) return { ok: false, reason: 'This ticket could not be read.' };
   if (t.shipped) return { ok: false, reason: 'Already shipped.' };
-  if (t.stage !== 'review') return { ok: false, reason: 'Not at Review yet.' };
+  if (t.stage !== 'review') return { ok: false, reason: 'Not ready yet.' };
   const verdict = t.gates?.verdict?.verdict;
-  if (!verdict || !SHIPPABLE.has(verdict)) return { ok: false, reason: 'The verdict gate has not passed.' };
-  if (t.sync) return { ok: false, reason: 'Main moved and the merge has conflicts; Engineer resolves them first.' };
-  if (t.recheck) return { ok: false, reason: 'Main moved; QA re-checks the ticket first.' };
+  if (!verdict || !SHIPPABLE.has(verdict)) return { ok: false, reason: 'The checks have not passed.' };
+  if (t.sync) return { ok: false, reason: 'Main moved and the merge has conflicts; the builder resolves them first.' };
+  if (t.recheck) return { ok: false, reason: 'Main moved; the checker looks again first.' };
   if (t.ship) return { ok: false, reason: 'Already shipping.' };
-  if (inFlight(record, nowMs)) return { ok: false, reason: 'A role is still working on it.' };
+  if (inFlight(record, nowMs)) return { ok: false, reason: 'Someone is still working on it.' };
   return { ok: true };
 }
 

@@ -24,80 +24,88 @@
 .foreman-column {
   display: flex;
   flex-direction: column;
-  flex: 1 0 220px;
-  min-width: 220px;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
-  padding: var(--fm-gap-column);
+  padding: var(--fm-gap-column) var(--fm-gap-column) var(--fm-gap-column) var(--fm-gap-column);
   gap: var(--fm-gap-card);
+  overflow-y: auto;
 }
 
 .foreman-column__head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  gap: var(--fm-gap-tight);
   padding-bottom: var(--fm-gap-tight);
-  border-bottom: var(--fm-rule-heavy);
 }
 
+/* The wall (Plan 10): the stage names are the headings of the board, large
+   and quiet, in sentence case. The count sits beside in the data face. */
 .foreman-column__name {
   margin: 0;
   font-family: var(--fm-font-display);
-  font-size: var(--fm-size-stage);
+  font-size: 1.375rem;
   font-weight: 600;
-  letter-spacing: var(--fm-track-wide);
-  text-transform: uppercase;
+  line-height: 1.1;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .foreman-column__count {
   font-family: var(--fm-font-data);
-  font-size: var(--fm-size-id);
+  font-size: 0.8125rem;
   color: var(--nim-text-faint);
   font-variant-numeric: tabular-nums;
 }
 
 .foreman-column__empty {
-  font-size: 0.8125rem;
+  margin: 0;
+  font-size: 0.875rem;
   color: var(--nim-text-faint);
   font-style: italic;
 }
 
 /* The gate threshold: a ruled channel between two columns. */
+/* The two checks: wide bands of the tertiary manila between the columns. */
 .foreman-gate {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
-  gap: var(--fm-gap-tight);
-  width: 92px;
+  gap: var(--fm-gap-hair);
+  width: 112px;
   padding: var(--fm-gap-column) var(--fm-gap-tight);
   background: var(--nim-bg-tertiary);
-  border-left: var(--fm-rule);
-  border-right: var(--fm-rule);
   text-align: center;
 }
 
 .foreman-gate__name {
   font-family: var(--fm-font-display);
-  font-size: var(--fm-size-stage);
+  font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: var(--fm-track-wide);
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--nim-text-muted);
 }
 
 .foreman-gate__waiting {
-  font-family: var(--fm-font-data);
-  font-size: var(--fm-size-chip);
+  font-family: var(--fm-font-body);
+  font-size: 0.8125rem;
   color: var(--nim-text-faint);
   line-height: 1.35;
+}
+.foreman-gate[data-held='true'] .foreman-gate__waiting {
+  color: var(--nim-primary);
+  font-weight: 600;
 }
 
 .foreman-gate__count {
   font-family: var(--fm-font-data);
-  font-size: 1.25rem;
+  font-size: 1.75rem;
   font-variant-numeric: tabular-nums;
-  color: var(--nim-primary);
+  color: var(--nim-text-faint);
 }
+.foreman-gate[data-held='true'] .foreman-gate__count { color: var(--nim-primary); }
 
 @media (prefers-reduced-motion: reduce) {
   .foreman-root * {
@@ -106,14 +114,16 @@
   }
 }
 
+/* Plain paper on the wall: a shade lighter than the manila, no border but
+   the left rule, which is the one colour that changes. */
 .foreman-ticket {
   display: flex;
   flex-direction: column;
   gap: var(--fm-gap-tight);
-  padding: var(--fm-gap-card);
-  background: var(--nim-bg-secondary);
-  border: var(--fm-rule);
-  border-left: 3px solid var(--nim-text);
+  padding: var(--fm-gap-card) var(--fm-gap-card) var(--fm-gap-card) 14px;
+  background: color-mix(in srgb, var(--nim-bg) 55%, white);
+  border: none;
+  border-left: 3px solid var(--nim-border);
   border-radius: var(--fm-radius);
   cursor: pointer;
   text-align: left;
@@ -149,56 +159,46 @@
 .foreman-ticket__title {
   margin: 0;
   font-family: var(--fm-font-display);
-  font-size: var(--fm-size-title);
+  font-size: 1.0625rem;
   font-weight: 500;
   line-height: 1.3;
 }
 
-.foreman-ticket__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--fm-gap-hair);
-}
-
-.foreman-chip {
-  padding: 1px 5px;
-  font-family: var(--fm-font-data);
-  font-size: var(--fm-size-chip);
-  letter-spacing: 0.06em;
+/* The card's one live line (Plan 10). Its tone colours the rule. */
+.foreman-ticket__line {
+  margin: 0;
+  font-size: 0.8125rem;
   color: var(--nim-text-muted);
-  border: var(--fm-rule);
-  border-radius: var(--fm-radius);
 }
+.foreman-ticket__line[data-tone='live'] { color: var(--nim-primary); }
+.foreman-ticket__line[data-tone='needs-you'] { color: var(--nim-warning); font-weight: 600; }
+.foreman-ticket__line[data-tone='stalled'] { color: var(--nim-warning); }
+.foreman-ticket__line[data-tone='done'] { color: var(--nim-success); }
+.foreman-ticket[data-tone='needs-you'] { border-left-color: var(--nim-warning); }
+.foreman-ticket[data-tone='done'] { border-left-color: var(--nim-success); }
 
-.foreman-chip[data-kind='retry'] {
-  color: var(--nim-warning);
-  border-color: var(--nim-warning);
+/* Shipped folds under Ready (Plan 10). */
+.foreman-shipped {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-card);
+  margin-top: auto;
+  padding-top: var(--fm-gap-card);
 }
-
-/* Effort is BA's sizing, kept honest by the store. Indigo so it reads as a
-   decision rather than a file that exists. */
-.foreman-chip[data-kind='effort'] {
-  color: var(--nim-primary);
-  border-color: var(--nim-primary);
+.foreman-shipped__toggle {
+  align-self: flex-start;
+  padding: 2px 0;
+  font-family: var(--fm-font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--nim-text-muted);
+  background: transparent;
+  border: none;
+  border-bottom: var(--fm-rule);
+  cursor: pointer;
 }
-
-/* The ticket's branch is an id, not a label: mono, no tracking, as written. */
-.foreman-chip[data-kind='branch'] {
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-/* Building happened with nowhere to put it. Worth a person's eye. */
-.foreman-chip[data-kind='no-branch'] {
-  color: var(--nim-warning);
-  border-color: var(--nim-warning);
-}
-
-/* Shipped: the work is on the project's branch. Green because it is done. */
-.foreman-chip[data-kind='shipped'] {
-  color: var(--nim-success);
-  border-color: var(--nim-success);
-}
+.foreman-shipped__toggle:hover { color: var(--nim-text); }
+.foreman-shipped[data-open='true'] .foreman-ticket { opacity: 0.85; }
 
 /* The end of the pipeline, at the foot of a Ready ticket (Plan 9). */
 .foreman-ship {
@@ -217,17 +217,16 @@
 }
 
 .foreman-ship__name {
-  font-family: var(--fm-font-data);
-  font-size: var(--fm-size-chip);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--nim-text-muted);
+  font-family: var(--fm-font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--nim-text);
 }
 
 .foreman-ship__status {
-  font-family: var(--fm-font-data);
-  font-size: var(--fm-size-chip);
-  color: var(--nim-text-faint);
+  font-family: var(--fm-font-body);
+  font-size: 0.8125rem;
+  color: var(--nim-text-muted);
   overflow-wrap: anywhere;
 }
 
@@ -279,9 +278,9 @@
 
 .foreman-masthead__tally {
   margin-left: auto;
-  font-family: var(--fm-font-data);
-  font-size: var(--fm-size-chip);
-  color: var(--nim-text-faint);
+  font-family: var(--fm-font-body);
+  font-size: 0.875rem;
+  color: var(--nim-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -345,10 +344,6 @@
   letter-spacing: 0;
 }
 
-.foreman-chip[data-kind='unverified'] {
-  color: var(--nim-error);
-  border-color: var(--nim-error);
-}
 
 /* Absolute, never fixed: the host's gutter and title bar stay live behind it. */
 .foreman-scrim {
@@ -541,16 +536,16 @@
 
 .foreman-gate-actions__name {
   font-family: var(--fm-font-display);
-  font-size: var(--fm-size-stage);
+  font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: var(--fm-track-wide);
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .foreman-gate-actions__note,
 .foreman-gate-actions__label {
-  font-family: var(--fm-font-data);
-  font-size: var(--fm-size-chip);
+  font-family: var(--fm-font-body);
+  font-size: 0.8125rem;
   color: var(--nim-text-muted);
 }
 
@@ -624,10 +619,10 @@
   margin: 0 0 var(--fm-gap-tight);
   padding-bottom: var(--fm-gap-hair);
   font-family: var(--fm-font-display);
-  font-size: var(--fm-size-stage);
+  font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: var(--fm-track-wide);
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   border-bottom: var(--fm-rule);
 }
 
@@ -689,10 +684,8 @@
 
 .foreman-form__label {
   font-family: var(--fm-font-display);
-  font-size: var(--fm-size-stage);
+  font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: var(--fm-track-wide);
-  text-transform: uppercase;
   color: var(--nim-text-muted);
 }
 
@@ -847,3 +840,82 @@
   text-align: right;
 }
 .foreman-activity__row[data-kind='text'] .foreman-activity__text { color: var(--nim-text-muted); font-style: italic; }
+
+/* The work order (Plan 10, direction C): a ticket laid over the whole board.
+   The header says what is happening; the needs-you block what needs the
+   person; the chat and the activity down the left, the record down the right. */
+.foreman-scrim[data-layout='order'] {
+  padding: 0;
+  align-items: stretch;
+}
+.foreman-dialog--order {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  padding: var(--fm-gap-column) 32px;
+  gap: var(--fm-gap-card);
+  border: none;
+  border-top: var(--fm-rule-heavy);
+  border-radius: 0;
+  background: var(--nim-bg);
+}
+.foreman-order__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-hair);
+}
+.foreman-dialog--order .foreman-modal__title {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  max-width: 40em;
+}
+.foreman-order__status {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--nim-text-muted);
+}
+.foreman-order__status[data-tone='live'] { color: var(--nim-primary); }
+.foreman-order__status[data-tone='needs-you'],
+.foreman-order__status[data-tone='stalled'] { color: var(--nim-warning); }
+.foreman-order__status[data-tone='done'] { color: var(--nim-success); }
+.foreman-order__needs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-tight);
+  padding: var(--fm-gap-card);
+  background: var(--nim-bg-tertiary);
+  border-left: 3px solid var(--nim-border);
+  border-radius: var(--fm-radius);
+}
+.foreman-order__needs[data-tone='needs-you'] { border-left-color: var(--nim-warning); }
+.foreman-order__need {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+.foreman-order__needs .foreman-gate-actions,
+.foreman-order__needs .foreman-ship { border-top: none; padding-top: 0; }
+.foreman-order__start {
+  display: flex;
+  align-items: center;
+  gap: var(--fm-gap-tight);
+}
+.foreman-order__columns {
+  display: grid;
+  grid-template-columns: minmax(340px, 5fr) minmax(380px, 6fr);
+  gap: 32px;
+  flex: 1;
+  min-height: 0;
+}
+.foreman-order__left,
+.foreman-order__right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-gap-column);
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--fm-gap-tight);
+}
+@media (max-width: 900px) {
+  .foreman-order__columns { grid-template-columns: 1fr; }
+}

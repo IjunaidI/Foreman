@@ -64,12 +64,16 @@ export function BoardPanel({
       ) : null}
 
       <div className="foreman-board">
-        {STAGES.map((stage) => {
+        {STAGES.filter((s) => s.id !== 'shipped').map((stage) => {
           const inStage = tickets.filter((t) => t.ticket.stage === stage.id);
           const gate = gateAfter(stage.id);
+          // Shipped is not a column (Plan 10): it folds under Ready, newest first.
+          const shipped = stage.id === 'review'
+            ? tickets.filter((t) => t.ticket.stage === 'shipped').sort((a, b) => (b.ticket.shipped?.at ?? '').localeCompare(a.ticket.shipped?.at ?? ''))
+            : [];
           return (
             <div key={stage.id} style={{ display: 'contents' }}>
-              <StageColumn stage={stage} tickets={inStage} onOpen={setOpenId} />
+              <StageColumn stage={stage} tickets={inStage} shipped={shipped} onOpen={setOpenId} />
               {gate ? (
                 <GateThreshold gate={gate} count={inStage.filter(isHeld).length} />
               ) : null}

@@ -13,21 +13,23 @@ function backend(impl: (name: string, args: Record<string, unknown>) => unknown)
   return callBackendTool;
 }
 
-describe('IntakeDialog', () => {
-  it('will not submit without a title', () => {
+const BOX = 'What do you want built?';
+const SEND = 'Send to the planner';
+
+describe('IntakeDialog (one box, Plan 10)', () => {
+  it('will not send an empty request', () => {
     backend(() => ({ id: 'FM-002' }));
     render(<IntakeDialog onClose={() => {}} onCreated={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Create ticket' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: SEND })).toBeDisabled();
   });
 
-  it('creates the ticket from the title and details', async () => {
+  it('creates the ticket from one box, titled by its first sentence', async () => {
     const call = backend(() => ({ id: 'FM-002' }));
     render(<IntakeDialog onClose={() => {}} onCreated={() => {}} />);
-    await userEvent.type(screen.getByLabelText('Title'), 'Add session export');
-    await userEvent.type(screen.getByLabelText('Details'), 'Export a session as markdown.');
-    await userEvent.click(screen.getByRole('button', { name: 'Create ticket' }));
+    await userEvent.type(screen.getByLabelText(BOX), 'Export a session as markdown. One file per session.');
+    await userEvent.click(screen.getByRole('button', { name: SEND }));
     expect(call).toHaveBeenCalledWith('create_ticket', {
-      title: 'Add session export', summary: 'Export a session as markdown.',
+      title: 'Export a session as markdown', summary: 'Export a session as markdown. One file per session.',
     });
   });
 
@@ -36,8 +38,8 @@ describe('IntakeDialog', () => {
     const onClose = vi.fn();
     const onCreated = vi.fn();
     render(<IntakeDialog onClose={onClose} onCreated={onCreated} />);
-    await userEvent.type(screen.getByLabelText('Title'), 'Add session export');
-    await userEvent.click(screen.getByRole('button', { name: 'Create ticket' }));
+    await userEvent.type(screen.getByLabelText(BOX), 'Add session export');
+    await userEvent.click(screen.getByRole('button', { name: SEND }));
     expect(onCreated).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
@@ -46,17 +48,25 @@ describe('IntakeDialog', () => {
     backend(() => { throw new Error('EACCES: permission denied'); });
     const onClose = vi.fn();
     render(<IntakeDialog onClose={onClose} onCreated={() => {}} />);
-    await userEvent.type(screen.getByLabelText('Title'), 'Add session export');
-    await userEvent.click(screen.getByRole('button', { name: 'Create ticket' }));
+    await userEvent.type(screen.getByLabelText(BOX), 'Add session export');
+    await userEvent.click(screen.getByRole('button', { name: SEND }));
     expect(await screen.findByRole('alert')).toHaveTextContent('.foreman/');
-    expect(screen.getByLabelText('Title')).toHaveValue('Add session export');
+    expect(screen.getByLabelText(BOX)).toHaveValue('Add session export');
     expect(onClose).not.toHaveBeenCalled();
   });
-  it('starts BA on the ticket it just created', async () => {
+
+  it('starts the planner on the ticket it just created', async () => {
     const call = backend((name) => (name === 'create_ticket' ? { id: 'FM-002' } : { started: true }));
     render(<IntakeDialog onClose={() => {}} onCreated={() => {}} />);
-    await userEvent.type(screen.getByLabelText('Title'), 'Add session export');
-    await userEvent.click(screen.getByRole('button', { name: 'Create ticket' }));
+    await userEvent.type(screen.getByLabelText(BOX), 'Add session export');
+    await userEvent.click(screen.getByRole('button', { name: SEND }));
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('start_run', { role: 'ba', id: 'FM-002' }));
+  });
+
+  it('has no title field: the box is the whole intake (spec A14)', () => {
+    backend(() => ({ id: 'FM-002' }));
+    render(<IntakeDialog onClose={() => {}} onCreated={() => {}} />);
+    expect(screen.queryByLabelText('Title')).toBeNull();
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
   });
 });

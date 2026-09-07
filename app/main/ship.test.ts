@@ -118,7 +118,7 @@ describe('ship', () => {
   it('refuses with the reason when the ticket is not ready, and never touches git', async () => {
     await initRepo();
     const id = await createTicket(root, { title: 'Early', summary: '' });
-    expect(await ships.ship(id)).toEqual({ shipped: false, reason: 'Not at Review yet.' });
+    expect(await ships.ship(id)).toEqual({ shipped: false, reason: 'Not ready yet.' });
     expect(await ships.ship('FM-999').catch((e: Error) => e.message)).toMatch(/ENOENT/);
   });
 

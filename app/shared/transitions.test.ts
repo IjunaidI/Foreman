@@ -257,10 +257,10 @@ describe('shippable and nextShip (Plan 9)', () => {
   });
 
   it('refuses with a reason when the ticket is not ready, and says which', () => {
-    expect(shippable(at('FAIL'), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('verdict') });
-    expect(shippable(record({ stage: 'qa' }), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('Review') });
+    expect(shippable(at('FAIL'), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('checks') });
+    expect(shippable(record({ stage: 'qa' }), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('ready') });
     expect(shippable(at('PASS', 'qa', { sync: { files: ['a'], main: 'm', at: '' } }), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('conflicts') });
-    expect(shippable(at('PASS', 'qa', { recheck: { main: 'm', reason: '', at: '' } }), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('re-check') });
+    expect(shippable(at('PASS', 'qa', { recheck: { main: 'm', reason: '', at: '' } }), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('looks again') });
     expect(shippable(at('PASS', 'qa', { ship: { started_at: '' } }), NOW)).toMatchObject({ ok: false, reason: 'Already shipping.' });
     expect(shippable(at('PASS', 'qa', { run: { role: 'qa', started_at: '2026-09-02T11:59:00.000Z' } }), NOW)).toMatchObject({ ok: false, reason: expect.stringContaining('working') });
     expect(shippable(at('PASS', 'qa', { stage: 'shipped', shipped: { at: '', commit: null, onto: null, pushed: 'no-git' } }), NOW)).toMatchObject({ ok: false, reason: 'Already shipped.' });

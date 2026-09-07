@@ -1,12 +1,5 @@
 import type { GateVerdict } from '../../shared/types';
-
-const WORDS: Record<GateVerdict, string> = {
-  PASS: 'PASS',
-  CONCERNS: 'CONCERNS',
-  FAIL: 'FAIL',
-  WAIVED: 'WAIVED',
-  NOT_VERIFIED: 'NOT VERIFIED',
-};
+import { STAMP_WORD } from './words';
 
 export function GateStamp({ verdict }: { verdict: GateVerdict }) {
   return (
@@ -15,7 +8,7 @@ export function GateStamp({ verdict }: { verdict: GateVerdict }) {
       data-verdict={verdict}
       data-testid={`stamp-${verdict}`}
     >
-      {WORDS[verdict]}
+      {STAMP_WORD[verdict]}
     </span>
   );
 }

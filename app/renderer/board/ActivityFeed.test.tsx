@@ -23,7 +23,7 @@ describe('ActivityFeed', () => {
 
   it('names the role and shows every event while running, newest last', () => {
     render(<ActivityFeed log={{ role: 'engineer', running: true, events }} nowMs={NOW} />);
-    expect(screen.getByTestId('activity')).toHaveTextContent('Engineer is working');
+    expect(screen.getByTestId('activity')).toHaveTextContent('The builder is working');
     const rows = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(rows).toHaveLength(4);
     expect(rows[0]).toContain('Reading the ticket');
@@ -33,12 +33,12 @@ describe('ActivityFeed', () => {
 
   it('shows only the last three once the run is over', () => {
     render(<ActivityFeed log={{ role: 'engineer', running: false, events }} nowMs={NOW} />);
-    expect(screen.getByTestId('activity')).toHaveTextContent('Engineer finished');
+    expect(screen.getByTestId('activity')).toHaveTextContent('The builder finished');
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('says so when a run has produced nothing yet', () => {
     render(<ActivityFeed log={{ role: 'ba', running: true, events: [] }} nowMs={NOW} />);
-    expect(screen.getByTestId('activity')).toHaveTextContent('BA is starting');
+    expect(screen.getByTestId('activity')).toHaveTextContent('The planner is starting');
   });
 });

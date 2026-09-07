@@ -5,85 +5,60 @@ import { TicketCard } from './TicketCard';
 import { criterionHash } from '../../main/store/hash';
 import type { TicketRecord } from '../../shared/ticketSchema';
 
+const NOW = Date.parse('2026-09-06T12:00:00.000Z');
+const ago = (s: number) => new Date(NOW - s * 1000).toISOString();
+
 function rec(over: Partial<TicketRecord['ticket']> = {}, extra: Partial<TicketRecord> = {}): TicketRecord {
   return {
     ticket: {
       id: 'FM-001', title: 'Add session export', stage: 'qa',
-      created: '', updated: '', gates: {}, retry: { attempt: 0, limit: 3 }, ...over,
+      created: '', updated: '', gates: { design: { verdict: 'PASS', at: '', by: 'auto' } }, retry: { attempt: 0, limit: 3 }, ...over,
     },
-    summary: '', requirements: null, implNotes: null, testReport: null, ...extra,
+    summary: '', requirements: { completeness: 'complete', criteria: [], questions: [], assumptions: [] }, implNotes: { covers: ['AC-1'] }, testReport: null, ...extra,
   };
 }
+const card = (r: TicketRecord) => { render(<TicketCard record={r} onOpen={() => {}} nowMs={NOW} />); return screen.getByTestId('ticket-FM-001'); };
 
 describe('TicketCard', () => {
   it('shows the ticket id and title', () => {
-    render(<TicketCard record={rec()} onOpen={() => {}} />);
+    card(rec());
     expect(screen.getByText('FM-001')).toBeInTheDocument();
     expect(screen.getByText('Add session export')).toBeInTheDocument();
   });
 
-  it('shows a requirements chip once requirements exist', () => {
-    const r = rec({}, { requirements: { completeness: 'complete', criteria: [], questions: [], assumptions: [] } });
-    render(<TicketCard record={r} onOpen={() => {}} />);
-    expect(screen.getByText('REQ')).toBeInTheDocument();
-  });
-
-  it('shows the effort as a chip once requirements exist', () => {
-    const r = rec({}, { requirements: { completeness: 'complete', criteria: [], questions: [], assumptions: [], effort: 'small' } });
-    render(<TicketCard record={r} onOpen={() => {}} />);
-    const chip = screen.getByText('SMALL');
-    expect(chip).toHaveAttribute('data-kind', 'effort');
-  });
-
-  it('shows standard when the file carries no effort — the read default', () => {
-    const r = rec({}, { requirements: { completeness: 'complete', criteria: [], questions: [], assumptions: [] } });
-    render(<TicketCard record={r} onOpen={() => {}} />);
-    expect(screen.getByText('STANDARD')).toBeInTheDocument();
-  });
-
-  it('shows no effort chip before BA has run', () => {
-    render(<TicketCard record={rec()} onOpen={() => {}} />);
-    expect(screen.queryByText('SMALL')).toBeNull();
-    expect(screen.queryByText('STANDARD')).toBeNull();
-    expect(screen.queryByText('FULL')).toBeNull();
-  });
-
-  it('shows a retry chip as attempt over limit', () => {
-    render(<TicketCard record={rec({ retry: { attempt: 2, limit: 3 } })} onOpen={() => {}} />);
-    expect(screen.getByText('RETRY 2/3')).toBeInTheDocument();
+  it('carries one live line and no chip that names a file (Plan 10)', () => {
+    const c = card(rec());
+    expect(screen.getByTestId('live-line')).toHaveTextContent('waiting for the checker');
+    expect(c.textContent).not.toMatch(/\b(REQ|NOTES|TESTS|STANDARD|QA)\b/);
   });
 
   it('marks an exhausted ticket so a halt is visible on the board', () => {
-    render(<TicketCard record={rec({ retry: { attempt: 3, limit: 3 } })} onOpen={() => {}} />);
-    expect(screen.getByTestId('ticket-FM-001')).toHaveAttribute('data-exhausted', 'true');
+    const c = card(rec({ retry: { attempt: 3, limit: 3 } }));
+    expect(c).toHaveAttribute('data-exhausted', 'true');
+    expect(screen.getByTestId('live-line')).toHaveTextContent('needs you · failed 3 tries');
+    expect(c).toHaveAttribute('data-tone', 'needs-you');
   });
 
-  it('stamps the gate verdict when one is recorded', () => {
-    const r = rec({ gates: { verdict: { verdict: 'PASS', at: '', by: 'qa' } } });
-    render(<TicketCard record={r} onOpen={() => {}} />);
+  it('stamps the verdict when one is recorded', () => {
+    card(rec({ gates: { verdict: { verdict: 'PASS', at: '', by: 'qa' } } }));
     expect(screen.getByTestId('stamp-PASS')).toHaveTextContent('PASS');
   });
 
-  it('renders NOT_VERIFIED as readable words, never as a silent pass', () => {
-    const r = rec({ gates: { verdict: { verdict: 'NOT_VERIFIED', at: '', by: 'qa' } } });
-    render(<TicketCard record={r} onOpen={() => {}} />);
-    expect(screen.getByTestId('stamp-NOT_VERIFIED')).toHaveTextContent('NOT VERIFIED');
+  it('stamps NOT CHECKED as words, never as a silent pass and never as an identifier', () => {
+    card(rec({ gates: { verdict: { verdict: 'NOT_VERIFIED', at: '', by: 'qa' } } }));
+    expect(screen.getByTestId('stamp-NOT_VERIFIED')).toHaveTextContent('NOT CHECKED');
+    expect(document.body.textContent).not.toContain('NOT_VERIFIED');
   });
 
-  it('flags a criterion whose text changed after it was verified', () => {
-    const r = rec({}, {
+  it('says at Ready when a criterion changed after it was checked', () => {
+    card(rec({ stage: 'review', gates: { design: { verdict: 'PASS', at: '', by: 'auto' }, verdict: { verdict: 'PASS', at: '', by: 'qa' } } }, {
       requirements: {
         completeness: 'complete',
-        criteria: [{
-          id: 'AC-1', text: 'rewritten since', status: 'verified',
-          verified_text_hash: criterionHash('the original'),
-        }],
-        questions: [],
-        assumptions: [],
+        criteria: [{ id: 'AC-1', text: 'rewritten since', status: 'verified', verified_text_hash: criterionHash('the original') }],
+        questions: [], assumptions: [],
       },
-    });
-    render(<TicketCard record={r} onOpen={() => {}} />);
-    expect(screen.getByText('UNVERIFIED')).toBeInTheDocument();
+    }));
+    expect(screen.getByTestId('live-line')).toHaveTextContent('ready · not everything was checked');
   });
 
   it('opens the ticket on click', async () => {
@@ -102,102 +77,60 @@ describe('TicketCard', () => {
   });
 });
 
-describe('the chips for the back half of the pipeline', () => {
-  // ChipTag has rendered NOTES and TESTS since Plan 2; nothing produced them
-  // until impl-notes.md and test-report.md existed.
-  it('shows a notes chip once the Engineer has written notes', () => {
-    render(<TicketCard record={rec({}, { implNotes: { covers: ['AC-1'] } })} onOpen={() => {}} />);
-    expect(screen.getByText('NOTES')).toBeInTheDocument();
-  });
-
-  it('shows a tests chip once QA has reported', () => {
-    const r = rec({}, {
-      implNotes: { covers: ['AC-1'] },
-      testReport: { verdict: 'PASS', results: [] },
-    });
-    render(<TicketCard record={r} onOpen={() => {}} />);
-    expect(screen.getByText('TESTS')).toBeInTheDocument();
-  });
-
-  it('shows neither before those files exist', () => {
-    render(<TicketCard record={rec()} onOpen={() => {}} />);
-    expect(screen.queryByText('NOTES')).toBeNull();
-    expect(screen.queryByText('TESTS')).toBeNull();
-  });
-});
-
 describe('a card with a session on it', () => {
-  it('says which role is working and for how long', () => {
-    const started = new Date(Date.now() - 2 * 60 * 1000).toISOString();
-    const r = rec({ run: { role: 'engineer', started_at: started } });
-    render(<TicketCard record={r} onOpen={() => {}} />);
-    const card = screen.getByTestId('ticket-FM-001');
-    expect(card).toHaveAttribute('data-running', 'true');
-    expect(card).toHaveTextContent('Engineer working · 2m');
+  it('says who is working and for how long', () => {
+    const c = card(rec({ stage: 'dev', run: { role: 'engineer', started_at: ago(120) } }));
+    expect(c).toHaveAttribute('data-running', 'true');
+    expect(c).toHaveAttribute('data-tone', 'live');
+    expect(screen.getByTestId('live-line')).toHaveTextContent('the builder · 2 min');
+  });
+
+  it('says a fix is under way, with the try', () => {
+    card(rec({ stage: 'dev', retry: { attempt: 1, limit: 3 }, run: { role: 'engineer', started_at: ago(30) } }));
+    expect(screen.getByTestId('live-line')).toHaveTextContent('fixing · try 2 of 3 · the builder · 30 s');
   });
 
   it('says when a role stopped without leaving a result', () => {
-    const r = rec({
-      stage: 'dev',
-      updated: '2026-09-02T09:00:00.000Z',
-      gates: { design: { verdict: 'PASS', at: '', by: 'auto' } },
+    const c = card(rec({
+      stage: 'dev', updated: '2026-09-02T09:00:00.000Z',
       runs: [{ role: 'engineer', started_at: '2026-09-02T09:10:00.000Z', ended_at: '2026-09-02T09:20:00.000Z' }],
-    }, { requirements: { completeness: 'complete', criteria: [], questions: [], assumptions: [] } });
-    render(<TicketCard record={r} onOpen={() => {}} />);
-    const card = screen.getByTestId('ticket-FM-001');
-    expect(card).toHaveAttribute('data-stalled', 'true');
-    expect(card).toHaveTextContent('Engineer stopped without a result');
+    }, { implNotes: null }));
+    expect(c).toHaveAttribute('data-stalled', 'true');
+    expect(screen.getByTestId('live-line')).toHaveTextContent('The builder stopped without a result');
   });
 
-  it('shows neither line on a quiet ticket', () => {
-    render(<TicketCard record={rec()} onOpen={() => {}} />);
-    const card = screen.getByTestId('ticket-FM-001');
-    expect(card).toHaveAttribute('data-running', 'false');
-    expect(card).toHaveAttribute('data-stalled', 'false');
+  it('says what needs you', () => {
+    const q = { id: 'Q-1', asked_by: 'ba', asked_at: '', text: '?', answer: null, answered_at: null };
+    const c = card(rec({ stage: 'ba', gates: {} }, { requirements: { completeness: 'partial', criteria: [], questions: [q, { ...q, id: 'Q-2' }], assumptions: [] }, implNotes: null }));
+    expect(screen.getByTestId('live-line')).toHaveTextContent('needs you · 2 questions');
+    expect(c).toHaveAttribute('data-tone', 'needs-you');
   });
 });
 
-describe('TicketCard and the branch (Plan 8b)', () => {
-  const notes = { covers: ['AC-1'] };
-
-  it('shows the branch the store gave the ticket, as written', () => {
-    render(<TicketCard record={rec({ branch: 'foreman/FM-001', worktree: '/x/.foreman-worktrees/app/FM-001' }, { implNotes: notes })} onOpen={() => {}} />);
-    const chip = screen.getByText('foreman/FM-001');
-    expect(chip).toHaveAttribute('data-kind', 'branch');
-    expect(screen.queryByText('NO BRANCH')).not.toBeInTheDocument();
-  });
-
-  it('says NO BRANCH once building happened without one', () => {
-    render(<TicketCard record={rec({}, { implNotes: notes })} onOpen={() => {}} />);
-    expect(screen.getByText('NO BRANCH')).toHaveAttribute('data-kind', 'no-branch');
-  });
-
-  it('says nothing about a branch before building', () => {
-    render(<TicketCard record={rec({ stage: 'ba' })} onOpen={() => {}} />);
-    expect(screen.queryByText('NO BRANCH')).not.toBeInTheDocument();
-    expect(screen.queryByText(/foreman\//)).not.toBeInTheDocument();
+describe('TicketCard and the branch (Plan 8b, quiet since Plan 10)', () => {
+  it('never shows the branch on the card: the ticket says where the work is', () => {
+    const c = card(rec({ branch: 'foreman/FM-001', worktree: '/x/.foreman-worktrees/app/FM-001' }));
+    expect(c.textContent).not.toContain('foreman/');
+    expect(c.textContent).not.toContain('NO BRANCH');
   });
 });
 
 describe('TicketCard once shipped (Plan 9)', () => {
-  const shipped = (pushed: 'pushed' | 'no-remote') => rec(
-    { stage: 'shipped', shipped: { at: '', commit: 'c0ffee', onto: 'main', pushed } },
-    { implNotes: { covers: ['AC-1'] } }
-  );
+  const shipped = (pushed: 'pushed' | 'no-remote') => rec({ stage: 'shipped', shipped: { at: '', commit: 'c0ffee1234', onto: 'main', pushed } });
 
-  it('shows SHIPPED, and no branch chips', () => {
-    render(<TicketCard record={shipped('pushed')} onOpen={() => {}} />);
-    expect(screen.getByText('SHIPPED')).toHaveAttribute('data-kind', 'shipped');
-    expect(screen.queryByText('NO BRANCH')).not.toBeInTheDocument();
+  it('says shipped, with the commit', () => {
+    const c = card(shipped('pushed'));
+    expect(screen.getByTestId('live-line')).toHaveTextContent('shipped c0ffee1');
+    expect(c).toHaveAttribute('data-tone', 'done');
   });
 
   it('says when it did not reach a remote', () => {
-    render(<TicketCard record={shipped('no-remote')} onOpen={() => {}} />);
-    expect(screen.getByText('SHIPPED · NOT PUSHED')).toBeInTheDocument();
+    card(shipped('no-remote'));
+    expect(screen.getByTestId('live-line')).toHaveTextContent('shipped c0ffee1 · not pushed');
   });
 
-  it('says Shipping… while a ship is in flight', () => {
-    render(<TicketCard record={rec({ stage: 'review', ship: { started_at: '' } })} onOpen={() => {}} />);
-    expect(screen.getByText('Shipping…')).toBeInTheDocument();
+  it('says shipping while a ship is in flight', () => {
+    card(rec({ stage: 'review', ship: { started_at: '' } }));
+    expect(screen.getByTestId('live-line')).toHaveTextContent('shipping');
   });
 });

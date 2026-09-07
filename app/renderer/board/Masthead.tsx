@@ -23,7 +23,7 @@ export function Masthead({
       <span className="foreman-masthead__mark">Foreman</span>
       <span className="foreman-masthead__project">{workspaceName}</span>
       <span className="foreman-masthead__tally">
-        {open} open · {blocked} at a gate
+        {open} in progress · {blocked} {blocked === 1 ? 'needs' : 'need'} you
       </span>
       <button
         type="button"
@@ -32,19 +32,19 @@ export function Masthead({
         title={auto ? 'Foreman runs each stage on its own. Click to pause.' : 'Paused. Click to let Foreman run each stage on its own.'}
         onClick={() => onToggleAuto(!auto)}
       >
-        {auto ? 'Auto' : 'Paused'}
+        {auto ? 'Running on its own' : 'Paused'}
       </button>
       <button
         type="button"
         className="foreman-button foreman-masthead__auto"
         aria-pressed={autoShip}
-        title={autoShip ? 'A ticket that passes QA ships itself. Click to ship by hand instead.' : 'Shipping is by hand. Click to let a ticket that passes QA ship itself.'}
+        title={autoShip ? 'A ticket that passes its checks ships itself. Click to ship by hand instead.' : 'You ship each ticket. Click to let a ticket that passes its checks ship itself.'}
         onClick={() => onToggleAutoShip(!autoShip)}
       >
-        {autoShip ? 'Auto-ship' : 'Ship by hand'}
+        {autoShip ? 'Ships on its own' : 'You ship'}
       </button>
-      <button type="button" className="foreman-button" onClick={onNewTicket}>
-        New ticket
+      <button type="button" className="foreman-button" data-variant="primary" onClick={onNewTicket}>
+        New request
       </button>
     </header>
   );
