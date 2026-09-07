@@ -1,17 +1,19 @@
 # Foreman — Status
 
-**Updated:** 2026-09-05, end of session (Plan 12 (chat) done and verified
-live; A17 and A18 confirmed; the S3 symlink gone)
+**Updated:** 2026-09-06 (Plan 10 (the face) done and verified live as
+direction C, the wall; Plan 12 (chat) done the day before)
 **Branch:** `main`. **Nothing has ever been pushed**: `git push` fails from an
 agent session with `could not read Username` (no credential helper reaches
 it), so push from a terminal.
 **Phase:** **Foreman is its own Electron app**; every ticket builds in its
 own worktree (8b) and a Ready ticket ships to the project's branch, pushed,
-by one click or on its own (9a); every ticket has a chat with BA and every
-message is intake (12). **Next: Plan 10 (the face)**, then Plan 11
-(memory). 9b (signing) whenever the Apple credentials exist.
-**State:** 669 tests passing, typecheck clean, `npm run dev` runs the app,
-`npm run dist` packages it unsigned (the DMG on disk predates 8b, 9 and 12).
+by one click or on its own (9a); every ticket has a chat with the planner
+and every message is intake (12); every word on screen is plain and the
+board is the wall (10). **Next: Plan 11 (memory)** — design it in the shape
+of `docs/specs/2026-09-05-foreman-chat-design.md` from A17. 9b (signing)
+whenever the Apple credentials exist.
+**State:** 684 tests passing, typecheck clean, `npm run dev` runs the app,
+`npm run dist` packages it unsigned (the DMG on disk predates 8b, 9, 12 and 10).
 
 ---
 
@@ -24,8 +26,13 @@ A18 were confirmed as written on 2026-09-05).
 
 **First two minutes:**
 
-0. **Plan 12 is done.** Read "Verified live for Plan 12" below before
-   touching the chat, the MCP server's shapes, or the guard's git rule.
+0. **Plans 12 and 10 are done.** Read "Verified live for Plan 12" below
+   before touching the chat, the MCP server's shapes, or the guard's git
+   rule. Every word a person reads lives in `app/renderer/board/words.ts`
+   (Plan 10, A14): a component never spells a role or a stage itself, and
+   `face.test.tsx` greps the DOM for the old vocabulary. Roles on screen are
+   the planner, the builder, the checker; columns Requests · Planning ·
+   Building · Checking · Ready, Shipped folded under Ready.
 1. **Push.** `git log --oneline origin/main..HEAD`, then `git push origin main`
    from a terminal. An agent session has no GitHub credentials.
 2. **S3 is closed.** The `extension/` tree, the spike and the host skill
@@ -60,7 +67,7 @@ A18 were confirmed as written on 2026-09-05).
 ```bash
 nvm use 24
 cd ~/Documents/GitHub/Foreman
-npm run test:run                 # 669 tests
+npm run test:run                 # 684 tests
 npm run typecheck
 FOREMAN_PROJECT=~/foreman-demo env -u ELECTRON_RUN_AS_NODE npm run dev
 ```
@@ -119,7 +126,7 @@ Export a session as markdown.
 | 9a | Ship: sync at Ready, re-check, squash merge, push, remove, auto-ship, no-git/no-remote | **complete 2026-09-05**, verified live |
 | 9b | Sign and notarise the app | config written; **needs the person's credentials** (steps in the 9 plan) |
 | 12 | Chat: one conversation with BA per ticket, every message is intake | **complete 2026-09-05**, verified live |
-| 10 | The face: plain language, restructured ticket, visual pass | not started |
+| 10 | The face: plain words, the work order, live cards, one-box intake, the wall | **complete 2026-09-06**, verified live |
 | 11 | Memory: `.foreman/memory.md` from what tickets proved (A17) | confirmed, no design yet |
 
 Plans 5 and 6 were folded into 8 and 9.
@@ -127,6 +134,8 @@ Plans 5 and 6 were folded into 8 and 9.
 - Spec of record: `docs/spec/foreman-rev2.md` (A1–A18; A16 is the app, A17 memory, A18 chat)
 - Plan 12: `docs/specs/2026-09-05-foreman-chat-design.md` and
   `docs/plans/2026-09-05-foreman-chat.md`
+- Plan 10: `docs/specs/2026-09-05-foreman-face-design.md` (three directions;
+  C chosen) and `docs/plans/2026-09-06-foreman-face.md` (with the live record)
 - Kickoff for the app: `docs/2026-09-03-standalone-kickoff.md`
 - S2 plan: `docs/plans/2026-09-04-foreman-standalone-shell.md`
 - Plan 8b: `docs/plans/2026-09-05-foreman-worktrees.md` (the app version, with
@@ -143,7 +152,7 @@ Plans 5 and 6 were folded into 8 and 9.
 
 Source layout is in `CLAUDE.md`.
 
-## Next: Plan 10 (the face) → Plan 11 (memory); 9b when credentials exist
+## Next: Plan 11 (memory); 9b when credentials exist
 
 Why the Rev 3 redirect, in one paragraph: a real "update readme" ticket once
 produced 26 criteria and 12 assumptions, nothing moved between stages without
@@ -155,9 +164,9 @@ the first four.
 - **Plan 9b — Sign.** Everything but the credentials is in place:
   `electron-builder.signed.yml`, `npm run dist:signed`, four env vars. The
   exact steps are at the end of `docs/plans/2026-09-05-foreman-ship.md`.
-- **Plan 10 — The face.** Requests · Planning · Building · Checking · Ready,
-  the ticket restructured so what is happening and what needs you come first,
-  live state on cards, single-box intake, a visual pass with directions to pick.
+- **Plan 11 — Memory.** A17 is confirmed: `.foreman/memory.md` written by
+  main at ship time from what tickets proved, read by every role through
+  one store tool, never crossing projects. Needs its design and plan.
 
 ### The three features the person expects (raised 2026-09-04)
 
@@ -198,6 +207,21 @@ part of it → memory (Plan 11) wherever the audience needs it first.
   `agent_type` and `FOREMAN_ROLE`, verified live.
 - Tool names are `mcp__foreman__<tool>` and agents register as
   `foreman:<name>`. A guessed name fails silently.
+
+## Verified live for Plan 10 (2026-09-06)
+
+Six tickets seeded at every stage on `~/foreman-demo`, the autopilot paused,
+1440 × 900. The full table is in `docs/plans/2026-09-06-foreman-face.md`.
+Five columns and both checks fit with no horizontal scroll; every card
+carries one live line and no chip; the work order says what is happening
+and what needs you before the chat and the record; the DOM grep for the old
+words found nothing. Not exercised: a real run under the new words.
+
+What Plan 10 changed that later plans rely on: `words.ts` (`ROLE_WORD`,
+`STAMP_WORD`, `liveLine`, `statusLine`, `needsYou`); `STAGES` labels; the
+`shipped` stage folded under Ready in `StageColumn`; `ForemanDialog`'s
+`layout="order"`; `GateActions.canSendBack`; `Chip.tsx` gone; the intake's
+one box with `titleFrom`.
 
 ## Verified live for Plan 12 (2026-09-05)
 

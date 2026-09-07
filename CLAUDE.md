@@ -116,9 +116,15 @@ inspection. Cards are **job tickets**; the two human gates render as
 signature element.
 
 Palette is job-ticket manila with **stamp-pad indigo `#3B3A8F`** as the accent.
-Type is **Zilla Slab** (display/body) and **IBM Plex Mono** (chips, ids, counts,
+Type is **Zilla Slab** (display/body) and **IBM Plex Mono** (ids, counts,
 stamps). Tokens live in `app/renderer/styles/tokens.css` and `theme.css`; every
-selector is scoped under `.foreman-root`.
+selector is scoped under `.foreman-root`. Since Plan 10 the board is **the
+wall**: slab headings in sentence case, plain-paper cards with one live line,
+the two checks as manila bands, a ticket opened full-window as a work order.
+**Every word a person reads comes from `app/renderer/board/words.ts`** (A14):
+the planner, the builder, the checker; Requests · Planning · Building ·
+Checking · Ready; the stamp is the one thing in capitals. `face.test.tsx`
+greps the DOM for the old vocabulary, so a component that spells `BA` fails.
 
 ## Licensing
 

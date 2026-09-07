@@ -85,6 +85,12 @@ describe('statusLine (Plan 10)', () => {
       .toBe('Planning · needs you · the plan is incomplete · a big job (the planner said a standard job)');
   });
 
+  it('does not say ready twice', () => {
+    const review = rec({ stage: 'review', gates: { ...passed, verdict: { verdict: 'PASS', at: ago(10), by: 'qa' } } }, { requirements: req({ criteria: [] }) });
+    expect(statusLine(review, NOW).text).toBe('Ready · a small job');
+    expect(statusLine(rec({ stage: 'review', gates: passed }, { requirements: req() }), NOW).text).toBe('Ready · not everything was checked · a small job');
+  });
+
   it('says where a shipped ticket went', () => {
     expect(statusLine(rec({ stage: 'shipped', shipped: { at: ago(1), commit: 'abcdef1234', onto: 'master', pushed: 'pushed' } }), NOW))
       .toEqual({ text: 'Shipped as abcdef1 onto master · pushed', tone: 'done' });

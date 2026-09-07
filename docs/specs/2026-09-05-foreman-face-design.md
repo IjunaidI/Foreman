@@ -1,7 +1,12 @@
 # Foreman The Face — Design (Plan 10)
 
-**Status:** drafted 2026-09-05, after Plan 12; on 2026-09-06 the person
-chose direction **C, the wall**. Plan: `docs/plans/2026-09-06-foreman-face.md`.
+**Status:** implemented and verified live 2026-09-06 as direction **C, the
+wall**, chosen by the person that day (see the plan's Done section,
+`docs/plans/2026-09-06-foreman-face.md`). As built: the status line drops
+the live line's word when it repeats the stage's; the intake dialog is
+headed "New request" over the one box; the plan check's approve and skip
+appear only when the planner left the plan incomplete with nothing to
+answer, and Send it back at Ready only.
 **Implements:** spec A14 (plain language on every surface) under A11 (the
 audience is not an engineer) and A18 (the chat is the ticket's first thing).
 **Amends:** every label a person reads; `STAGES` labels and empty lines; the

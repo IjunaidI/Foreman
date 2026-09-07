@@ -107,3 +107,43 @@ building ticket and present on a held one.
 
 STATUS rows; screenshots at 1440 × 900 of the board with a ticket at each
 stage and of the work order, through the CDP driver; no horizontal scroll.
+
+---
+
+## Done 2026-09-06
+
+Tasks 1–8 in two commits on `main`; 669 → **684 tests**, typecheck clean.
+Every word a person reads now comes from `app/renderer/board/words.ts`;
+`face.test.tsx` renders a board and a work order at every stage and greps
+the DOM for the old vocabulary. Found on the way:
+
+- **`inFlight` and `stalled` take a clock.** The first `liveLine` called them
+  without one, so a fixture "three minutes in" read as stale under a test
+  that ran later than its `NOW`. The clock threads through `needsYou`,
+  `liveLine` and `statusLine`; the card passes it on.
+- **"Ready · ready".** The stage word and the live line said the same thing
+  at Ready; the status line drops the repeat.
+- **The intake dialog's heading and its box shared a label**, so the box
+  could not be found by it. The heading is "New request"; the box keeps
+  "What do you want built?".
+- The Shipped column is gone from the board; `shipped` stays a stage id and
+  a `STAGES` entry, folded under Ready by `StageColumn`.
+
+### Verified live
+
+`~/foreman-demo` seeded with one ticket at every stage (the autopilot paused
+in settings so nothing moved), the window at 1440 × 900, driven over CDP.
+
+| Check | Result |
+|---|---|
+| Five columns fit | `boardScrollWidth === clientWidth === 1440`; both checks as manila bands with the count; Shipped folded at the foot of Ready as "Shipped · 1". |
+| The cards | "waiting for the planner", "needs you · 2 questions" (amber rule), "the builder · 3 min" (indigo rule, breathing), "waiting for the checker", "ready · not everything was checked"; no chip, no file name, no acronym. |
+| The masthead | "5 in progress · 2 need you", "Paused", "Ships on its own", "New request". |
+| The work order at Planning | Status "Planning · needs you · 2 questions · a standard job"; the needs block "The planner asked 2 questions. Reply in the chat."; the chat down the left with both questions marked "waiting on you"; the record down the right in the design's order. |
+| The work order at Building | "Building · the builder · 4 min · a standard job"; no needs block; "The builder is working…" disabled; "Where the work is" last. |
+| The work order at Ready | The Ship button and the plan check's "Send it back" in the needs block, then the chat with "Ask for more as a new request", "2 of 2 done", "What was checked · PASS", the command and the evidence. |
+| No old word | The DOM grep for `BA`, `QA`, `Dev`, `Intake`, `Review`, `REQ`, `NOTES`, `GATE`, `NOT_VERIFIED`, `Engineer` found nothing on the board or on any of the three work orders. |
+
+Not exercised live: a real run under the new words (the autopilot was
+paused). The words on the activity feed, the chat's live line and the start
+buttons are unit-tested; the next live run of any ticket shows them.

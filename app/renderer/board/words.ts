@@ -164,7 +164,9 @@ export function statusLine(record: TicketRecord, nowMs: number = Date.now()): Li
   }
   const line = liveLine(record, nowMs);
   const parts = [stageWord(ticket.stage)];
-  if (line) parts.push(line.text);
+  // "Ready · ready" says it twice: the stage word already is the line.
+  const rest = line?.text.replace(/^ready( · )?/, '') ?? '';
+  if (rest) parts.push(rest);
   if (requirements) {
     const effort = EFFORT_WORD[requirements.effort ?? 'standard'];
     const declared = requirements.effort_declared;

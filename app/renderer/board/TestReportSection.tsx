@@ -16,7 +16,7 @@ export function TestReportSection({ report }: { report: TestReportFile | null })
         {report ? <span className="foreman-modal__count">{STAMP_WORD[report.verdict]}</span> : null}
       </h3>
       {!report ? (
-        <p className="foreman-modal__empty">Nothing tested yet.</p>
+        <p className="foreman-modal__empty">Nothing checked yet.</p>
       ) : (
         <>
           {report.command ? (
